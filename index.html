@@ -1,0 +1,1936 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>СИСТЕМА | Поднятие уровня в одиночку</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Rajdhani -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- MediaPipe Pose & Drawing Utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        hud: ['Rajdhani', 'sans-serif'],
+                    },
+                    colors: {
+                        sys: {
+                            bg: '#040914',
+                            panel: 'rgba(8, 22, 43, 0.85)',
+                            border: '#00d4ff',
+                            danger: '#ff3366',
+                            success: '#00ff9d',
+                            gold: '#ffd700'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            background-color: #040914;
+            background-image:
+                radial-gradient(circle at 50% 0%, rgba(0, 212, 255, 0.14) 0%, transparent 55%),
+                linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 32px 32px, 32px 32px;
+            color: #e2f1ff;
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .sys-window {
+            background: rgba(7, 19, 38, 0.86);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            box-shadow:
+                0 0 18px rgba(0, 212, 255, 0.12),
+                inset 0 0 20px rgba(0, 212, 255, 0.05);
+            position: relative;
+        }
+
+        .sys-window::before,
+        .sys-window::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-color: #00d4ff;
+            pointer-events: none;
+        }
+        .sys-window::before {
+            top: -1px;
+            left: -1px;
+            border-top: 2px solid #00d4ff;
+            border-left: 2px solid #00d4ff;
+        }
+        .sys-window::after {
+            bottom: -1px;
+            right: -1px;
+            border-bottom: 2px solid #00d4ff;
+            border-right: 2px solid #00d4ff;
+        }
+
+        .text-glow {
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.7);
+        }
+        .text-glow-success {
+            text-shadow: 0 0 10px rgba(0, 255, 157, 0.65);
+        }
+
+        .progress-fill {
+            transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.65);
+        }
+
+        .sys-scroll::-webkit-scrollbar { width: 4px; }
+        .sys-scroll::-webkit-scrollbar-track { background: rgba(0, 212, 255, 0.05); }
+        .sys-scroll::-webkit-scrollbar-thumb { background: rgba(0, 212, 255, 0.4); border-radius: 4px; }
+
+        .sys-btn {
+            transition: all 0.16s ease;
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            background: rgba(0, 212, 255, 0.08);
+            cursor: pointer;
+        }
+        .sys-btn:hover {
+            background: rgba(0, 212, 255, 0.22);
+            box-shadow: 0 0 12px rgba(0, 212, 255, 0.38);
+        }
+        .sys-btn:active { transform: scale(0.95); }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.9; }
+            100% { transform: scale(1.9); opacity: 0; }
+        }
+        .gps-active-dot::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background-color: #00ff9d;
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+
+        @keyframes slideDown {
+            from { transform: translate(-50%, -20px); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .toast-anim { animation: slideDown 0.25s ease-out forwards; }
+
+        /* Штрафная зона */
+        body.penalty-mode {
+            background-color: #140407;
+            background-image:
+                radial-gradient(circle at 50% 0%, rgba(255, 51, 102, 0.26) 0%, transparent 55%),
+                linear-gradient(rgba(255, 51, 102, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 51, 102, 0.05) 1px, transparent 1px);
+        }
+        body.penalty-mode .sys-window {
+            background: rgba(38, 7, 14, 0.88);
+            border-color: rgba(255, 51, 102, 0.65);
+            box-shadow:
+                0 0 22px rgba(255, 51, 102, 0.2),
+                inset 0 0 20px rgba(255, 51, 102, 0.08);
+        }
+        body.penalty-mode .sys-window::before,
+        body.penalty-mode .sys-window::after {
+            border-color: #ff3366;
+        }
+        body.penalty-mode .text-glow {
+            text-shadow: 0 0 12px rgba(255, 51, 102, 0.85);
+        }
+        @keyframes penalty-pulse {
+            0%, 100% { box-shadow: 0 0 12px rgba(255, 51, 102, 0.35); }
+            50% { box-shadow: 0 0 28px rgba(255, 51, 102, 0.78); }
+        }
+        .penalty-banner-anim { animation: penalty-pulse 1.8s ease-in-out infinite; }
+    </style>
+</head>
+<body class="pb-12">
+
+    <!-- Всплывающее уведомление (pointer-events-none чтобы никогда не блокировать клики) -->
+    <div id="sysToast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-[92vw] w-96 pointer-events-none">
+        <div class="sys-window rounded-lg px-4 py-3 flex items-center gap-3 toast-anim border-sys-border bg-[#06152b]/95">
+            <div class="w-2.5 h-2.5 rounded-full bg-sys-border shadow-[0_0_8px_#00d4ff] shrink-0"></div>
+            <p id="sysToastText" class="text-sm font-medium text-white"></p>
+        </div>
+    </div>
+
+    <!-- Модальное окно уведомления Системы -->
+    <div id="sysModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="sys-window rounded-xl w-full max-w-sm p-6 text-center">
+            <div class="text-xs font-hud tracking-[0.25em] text-sys-border uppercase mb-1">[ УВЕДОМЛЕНИЕ СИСТЕМЫ ]</div>
+            <h3 id="sysModalTitle" class="text-xl font-bold text-white text-glow mb-2">Уведомление</h3>
+            <p id="sysModalBody" class="text-sm text-sky-100/85 mb-6 leading-relaxed"></p>
+            <button id="sysModalClose" type="button" class="w-full py-2.5 rounded-lg bg-sys-border/20 border border-sys-border text-sys-border font-semibold tracking-wider uppercase hover:bg-sys-border hover:text-slate-950 transition cursor-pointer">
+                ПРИНЯТЬ
+            </button>
+        </div>
+    </div>
+
+    <!-- Полноэкранный оверлей ИИ-Камеры (MediaPipe Pose) -->
+    <div id="aiCamModal" class="fixed inset-0 z-50 hidden bg-slate-950/95 backdrop-blur-md flex flex-col">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-sys-border/30 bg-[#061224]/95 shrink-0">
+            <div>
+                <div class="text-[10px] font-hud tracking-[0.22em] text-sys-border uppercase">[ ИИ-СКАНЕР ПОЗЫ ]</div>
+                <h3 id="aiCamTitle" class="text-base font-bold text-white leading-tight">Упражнение</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="aiCamSwitchBtn" type="button" class="sys-btn px-3 py-1.5 rounded-lg text-xs font-hud font-bold text-sky-100">
+                    🔄 КАМЕРА
+                </button>
+                <button id="aiCamCloseBtn" type="button" class="px-3 py-1.5 rounded-lg border border-rose-400/50 bg-rose-500/20 text-rose-300 text-xs font-hud font-bold hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                    ЗАКРЫТЬ
+                </button>
+            </div>
+        </div>
+
+        <div class="relative flex-1 w-full overflow-hidden bg-black flex items-center justify-center">
+            <video id="aiCamVideo" class="absolute inset-0 w-full h-full object-cover" playsinline muted></video>
+            <canvas id="aiCamCanvas" class="absolute inset-0 w-full h-full object-cover pointer-events-none"></canvas>
+
+            <div id="aiCamLoading" class="relative z-10 sys-window rounded-xl px-5 py-4 text-center max-w-xs mx-4">
+                <div class="w-8 h-8 border-2 border-sys-border border-t-transparent rounded-full animate-spin mx-auto mb-2.5"></div>
+                <div class="font-hud text-sm font-bold text-sys-border tracking-wider">ЗАГРУЗКА ИИ-МОДЕЛИ...</div>
+                <div class="text-xs text-sky-200/70 mt-1">Встаньте в кадр так, чтобы было видно тело</div>
+            </div>
+
+            <div id="aiCamHud" class="absolute top-3 left-3 right-3 flex items-start justify-between pointer-events-none hidden">
+                <div class="bg-slate-950/75 border border-sys-border/50 rounded-lg px-3 py-2 backdrop-blur-sm">
+                    <div class="text-[10px] font-hud tracking-widest text-sys-border">УГОЛ СУСТАВА</div>
+                    <div id="aiCamAngle" class="font-hud font-bold text-2xl text-white leading-none">--°</div>
+                    <div id="aiCamStage" class="text-[11px] font-hud font-bold text-amber-300 mt-1 tracking-wider">ОЖИДАНИЕ</div>
+                </div>
+                <div class="bg-slate-950/75 border border-sys-success/60 rounded-lg px-3.5 py-2 backdrop-blur-sm text-right">
+                    <div class="text-[10px] font-hud tracking-widest text-sys-success">ПРОГРЕСС КВЕСТА</div>
+                    <div class="font-hud font-bold text-2xl text-white leading-none">
+                        <span id="aiCamReps">0</span>
+                        <span class="text-sm text-sky-200/70">/ <span id="aiCamGoal">30</span></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-4 py-2.5 bg-[#061224] border-t border-sys-border/25 text-center shrink-0">
+            <p id="aiCamHint" class="text-xs text-sky-200/80 font-medium">
+                Расположите камеру сбоку. Повторение засчитывается автоматически.
+            </p>
+        </div>
+    </div>
+
+    <!-- Основной контейнер приложения -->
+    <div class="max-w-lg mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+        <!-- Шапка Системы -->
+        <header class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded border border-sys-border bg-sys-border/15 flex items-center justify-center shadow-[0_0_12px_rgba(0,212,255,0.3)]">
+                    <svg class="w-5 h-5 text-sys-border" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+                        <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                </div>
+                <div>
+                    <div class="font-hud font-bold tracking-[0.2em] text-sm text-sys-border leading-none">СИСТЕМА</div>
+                    <div class="text-[11px] text-sky-200/60 mt-0.5" id="currentDateDisplay">День 1</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-400/40 bg-amber-500/10">
+                <span class="text-sm">🔥</span>
+                <span class="font-hud font-bold text-amber-300 text-sm tracking-wide">
+                    <span id="streakDisplay">0</span> ДН.
+                </span>
+            </div>
+        </header>
+
+        <!-- Баннер Штрафной зоны -->
+        <div id="penaltyBanner" class="hidden rounded-xl border-2 border-sys-danger bg-rose-950/90 p-4 text-center penalty-banner-anim">
+            <div class="text-[10px] font-hud tracking-[0.28em] text-rose-300 uppercase mb-1">[ ШТРАФНОЙ ПРОТОКОЛ АКТИВИРОВАН ]</div>
+            <p class="text-sm sm:text-base font-bold text-white leading-snug tracking-wide">
+                ВНИМАНИЕ: ВЫ НЕ ВЫПОЛНИЛИ ЕЖЕДНЕВНОЕ ЗАДАНИЕ.<br>
+                ВЫ ПЕРЕМЕЩЕНЫ В ШТРАФНУЮ ЗОНУ.
+            </p>
+            <p class="text-[11px] text-rose-200/85 mt-1.5 font-hud tracking-wider">
+                СЕРИЯ СБРОШЕНА • ШТРАФ -100 XP • -15 ВЫНОСЛИВОСТЬ XP
+            </p>
+        </div>
+
+        <!-- Таймер окна выполнения 08:00 - 22:00 (14 часов) -->
+        <section class="sys-window rounded-xl p-4 flex items-center justify-between gap-3">
+            <div>
+                <div class="text-[10px] font-hud tracking-[0.22em] text-sys-border uppercase">ОКНО ВЫПОЛНЕНИЯ</div>
+                <div class="text-xs text-sky-200/75 font-medium mt-0.5">08:00 – 22:00 (14 часов)</div>
+                <div id="windowTimerStatus" class="text-[11px] font-hud text-amber-300 mt-1">ОСТАЛОСЬ ДО ШТРАФА</div>
+            </div>
+            <div class="text-right shrink-0 space-y-1.5">
+                <div id="windowCountdown" class="font-hud font-bold text-2xl sm:text-3xl text-white text-glow leading-none">--:--:--</div>
+                <button id="testPenaltyBtn" type="button" class="px-2.5 py-1 rounded border border-rose-400/50 bg-rose-500/15 text-rose-300 text-[10px] font-hud font-bold tracking-wider uppercase hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                    ⚠ ТЕСТ ШТРАФА
+                </button>
+            </div>
+        </section>
+
+        <!-- Штрафной квест -->
+        <section id="penaltyQuestCard" class="hidden sys-window rounded-xl p-4 sm:p-5 space-y-4 border-2 border-sys-danger">
+            <div class="flex items-center justify-between border-b border-rose-400/35 pb-2.5">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-rose-300 uppercase">ШТРАФНАЯ ЗОНА</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">ШТРАФНОЙ КВЕСТ: ВЫЖИВАНИЕ</h2>
+                </div>
+                <div class="text-[10px] font-hud font-bold tracking-wider px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-400/50">
+                    ПРОТОКОЛ
+                </div>
+            </div>
+
+            <!-- Штраф: Отжимания -->
+            <div class="bg-slate-950/70 border border-rose-400/30 rounded-lg p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-white">💪 Штраф: Отжимания</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="pushups" data-cam-mode="penalty" class="ai-cam-open-btn px-2 py-1 rounded border border-rose-400/50 bg-rose-500/15 text-[11px] font-hud font-bold text-rose-200 hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="penPushupsDisplay" class="text-lg font-bold text-rose-300">0</span>
+                            <span class="text-xs text-rose-200/70">/ 20</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="penPushupsBar" class="h-full bg-sys-danger progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-pen="pushups" data-val="1" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+1</button>
+                    <button type="button" data-pen="pushups" data-val="5" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+5</button>
+                    <button type="button" data-pen="pushups" data-val="10" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+10</button>
+                </div>
+            </div>
+
+            <!-- Штраф: Приседания -->
+            <div class="bg-slate-950/70 border border-rose-400/30 rounded-lg p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-white">🦵 Штраф: Приседания</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="squats" data-cam-mode="penalty" class="ai-cam-open-btn px-2 py-1 rounded border border-rose-400/50 bg-rose-500/15 text-[11px] font-hud font-bold text-rose-200 hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="penSquatsDisplay" class="text-lg font-bold text-rose-300">0</span>
+                            <span class="text-xs text-rose-200/70">/ 30</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="penSquatsBar" class="h-full bg-sys-danger progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-pen="squats" data-val="1" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+1</button>
+                    <button type="button" data-pen="squats" data-val="5" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+5</button>
+                    <button type="button" data-pen="squats" data-val="10" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+10</button>
+                </div>
+            </div>
+
+            <!-- Штраф: Пресс -->
+            <div class="bg-slate-950/70 border border-rose-400/30 rounded-lg p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-white">🔥 Штраф: Пресс</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="abs" data-cam-mode="penalty" class="ai-cam-open-btn px-2 py-1 rounded border border-rose-400/50 bg-rose-500/15 text-[11px] font-hud font-bold text-rose-200 hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="penAbsDisplay" class="text-lg font-bold text-rose-300">0</span>
+                            <span class="text-xs text-rose-200/70">/ 30</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="penAbsBar" class="h-full bg-sys-danger progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-pen="abs" data-val="1" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+1</button>
+                    <button type="button" data-pen="abs" data-val="5" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+5</button>
+                    <button type="button" data-pen="abs" data-val="10" class="pen-btn flex-1 py-1.5 rounded border border-rose-400/40 bg-rose-500/10 text-xs font-hud font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer">+10</button>
+                </div>
+            </div>
+
+            <!-- Штраф: Планка 2:00 -->
+            <div class="bg-slate-950/70 border border-rose-400/30 rounded-lg p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-white">⏱ Планка (2:00)</span>
+                    <span id="plankTimerDisplay" class="font-hud font-bold text-xl text-rose-300">02:00</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="plankBar" class="h-full bg-sys-danger progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="plankStartBtn" type="button" class="flex-1 py-2 rounded-lg border border-rose-400/60 bg-rose-500/20 text-rose-200 text-xs font-hud font-bold tracking-wider uppercase hover:bg-rose-500 hover:text-white transition cursor-pointer">
+                        ▶ СТАРТ ПЛАНКИ
+                    </button>
+                    <button id="plankResetBtn" type="button" class="px-3 py-2 rounded-lg border border-rose-400/35 bg-rose-500/10 text-rose-300 text-xs hover:bg-rose-500/25 cursor-pointer" title="Сбросить таймер">
+                        ↺
+                    </button>
+                </div>
+            </div>
+
+            <button id="clearPenaltyBtn" type="button" class="w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.12em] uppercase transition border border-rose-400/40 bg-slate-900/70 text-rose-200/50 cursor-pointer">
+                СНЯТЬ ШТРАФ / ВЫЙТИ ИЗ ШТРАФНОЙ ЗОНЫ
+            </button>
+        </section>
+
+        <!-- 1. ПАНЕЛЬ СТАТУСА ИГРОКА -->
+        <section class="sys-window rounded-xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex-1 min-w-0">
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-sys-border/80 uppercase mb-1">СТАТУС ОХОТНИКА</div>
+                    <div class="flex items-center gap-2">
+                        <input id="playerNameInput" type="text" maxlength="20" value="Охотник"
+                            class="bg-transparent text-2xl font-bold text-white text-glow border-b border-transparent focus:border-sys-border focus:outline-none w-full truncate transition"
+                            title="Нажмите, чтобы изменить имя">
+                        <svg class="w-4 h-4 text-sys-border/60 shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                        </svg>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="text-right">
+                        <div class="text-[10px] font-hud tracking-widest text-sky-200/70">УРОВЕНЬ</div>
+                        <div id="levelDisplay" class="font-hud font-bold text-3xl text-white text-glow leading-none">1</div>
+                    </div>
+                    <div id="rankBadge" class="w-11 h-11 rounded-lg border-2 border-sys-border bg-sys-border/15 flex items-center justify-center font-hud font-bold text-2xl text-sys-border shadow-[0_0_15px_rgba(0,212,255,0.3)]">
+                        E
+                    </div>
+                </div>
+            </div>
+
+            <!-- Шкала XP -->
+            <div class="mb-4">
+                <div class="flex justify-between text-xs mb-1.5 font-hud tracking-wider">
+                    <span class="text-sys-border font-semibold">ОПЫТ (XP)</span>
+                    <span class="text-sky-100"><span id="xpCurrent">0</span> / <span id="xpMax">100</span> XP</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900/90 rounded-full overflow-hidden border border-sys-border/30 p-0.5">
+                    <div id="xpBarFill" class="h-full bg-gradient-to-r from-sky-500 via-sys-border to-cyan-200 rounded-full progress-fill" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Характеристики -->
+            <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-sys-border/20">
+                <div class="bg-slate-900/65 border border-sys-border/25 rounded-lg p-2.5">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-hud tracking-wider text-rose-300 font-bold">СИЛА (STR)</span>
+                        <span id="statStr" class="font-hud font-bold text-lg text-white leading-none">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-rose-400/20 mb-1">
+                        <div id="statStrBar" class="h-full bg-gradient-to-r from-rose-500 to-orange-400 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-hud">
+                        <span class="text-sky-200/60">отжимания, гантели</span>
+                        <span id="statStrXp" class="text-rose-200">0/100</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/65 border border-sys-border/25 rounded-lg p-2.5">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-hud tracking-wider text-emerald-300 font-bold">ВЫНОСЛ. (END)</span>
+                        <span id="statVit" class="font-hud font-bold text-lg text-white leading-none">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-emerald-400/20 mb-1">
+                        <div id="statVitBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-hud">
+                        <span class="text-sky-200/60">бег 10 км, пресс</span>
+                        <span id="statVitXp" class="text-emerald-200">0/100</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/65 border border-sys-border/25 rounded-lg p-2.5">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-hud tracking-wider text-sky-300 font-bold">ЛОВКОСТЬ (AGI)</span>
+                        <span id="statAgi" class="font-hud font-bold text-lg text-white leading-none">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-sky-400/20 mb-1">
+                        <div id="statAgiBar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-hud">
+                        <span class="text-sky-200/60">приседания, бег</span>
+                        <span id="statAgiXp" class="text-sky-200">0/100</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/65 border border-sys-border/25 rounded-lg p-2.5">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-hud tracking-wider text-purple-300 font-bold">ИНТЕЛЛ. (INT)</span>
+                        <span id="statInt" class="font-hud font-bold text-lg text-white leading-none">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-purple-400/20 mb-1">
+                        <div id="statIntBar" class="h-full bg-gradient-to-r from-purple-500 to-indigo-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-hud">
+                        <span class="text-sky-200/60">квесты разума, тесты</span>
+                        <span id="statIntXp" class="text-purple-200">0/100</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. ЕЖЕДНЕВНЫЕ ЗАДАНИЯ -->
+        <section class="sys-window rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-sys-border/25 pb-2.5">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-sys-border uppercase">ЕЖЕДНЕВНЫЙ КВЕСТ</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">ПОДГОТОВКА К СИЛЕ</h2>
+                </div>
+                <div id="questStatusBadge" class="text-[11px] font-hud font-semibold tracking-wider px-2.5 py-1 rounded bg-sky-500/15 text-sys-border border border-sys-border/40">
+                    В ПРОЦЕССЕ
+                </div>
+            </div>
+
+            <!-- Бег / Дистанция (GPS) -->
+            <div class="bg-slate-900/60 border border-sys-border/25 rounded-lg p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🏃</span>
+                        <div>
+                            <div class="text-sm font-semibold text-white">Дистанция / Бег</div>
+                            <div id="gpsStatusText" class="text-[11px] text-sky-200/70 flex items-center gap-1.5">
+                                <span id="gpsDot" class="relative inline-block w-2 h-2 rounded-full bg-slate-500"></span>
+                                <span>GPS: ожидание</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-right font-hud">
+                        <span id="runCurrentDisplay" class="text-xl font-bold text-sys-border">0.00</span>
+                        <span class="text-xs text-sky-200/70">/ 10.0 км</span>
+                    </div>
+                </div>
+
+                <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-sys-border/20">
+                    <div id="runBarFill" class="h-full bg-gradient-to-r from-cyan-500 to-sys-border progress-fill" style="width: 0%;"></div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="gpsToggleBtn" type="button" class="flex-1 min-w-[130px] py-2 px-3 rounded-lg bg-sys-border/20 border border-sys-border text-sys-border text-xs font-bold tracking-wider uppercase hover:bg-sys-border hover:text-slate-950 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span id="gpsBtnText">▶ СТАРТ GPS</span>
+                    </button>
+                    <button type="button" data-run="0.5" class="run-add-btn sys-btn rounded-lg px-2.5 py-2 text-xs font-hud font-bold text-sky-100">+0.5</button>
+                    <button type="button" data-run="1" class="run-add-btn sys-btn rounded-lg px-2.5 py-2 text-xs font-hud font-bold text-sky-100">+1</button>
+                    <button id="runResetBtn" type="button" class="sys-btn rounded-lg px-2.5 py-2 text-xs text-rose-300 border-rose-400/30 hover:bg-rose-500/20" title="Сбросить дистанцию">↺</button>
+                </div>
+            </div>
+
+            <!-- Отжимания -->
+            <div class="bg-slate-900/60 border border-sys-border/25 rounded-lg p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">💪</span>
+                        <span class="text-sm font-semibold text-white">Отжимания</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="pushups" data-cam-mode="daily" class="ai-cam-open-btn sys-btn px-2.5 py-1 rounded text-[11px] font-hud font-bold text-sys-border">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="pushupsDisplay" class="text-xl font-bold text-sys-border">0</span>
+                            <span class="text-xs text-sky-200/70">/ 30</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                    <div id="pushupsBarFill" class="h-full bg-sys-border progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-ex="pushups" data-val="1" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+1</button>
+                    <button type="button" data-ex="pushups" data-val="5" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+5</button>
+                    <button type="button" data-ex="pushups" data-val="10" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+10</button>
+                    <button type="button" data-reset="pushups" class="ex-reset-btn sys-btn px-3 py-2 rounded-lg text-xs text-rose-300 border-rose-400/30 hover:bg-rose-500/20" title="Сбросить">↺</button>
+                </div>
+            </div>
+
+            <!-- Приседания -->
+            <div class="bg-slate-900/60 border border-sys-border/25 rounded-lg p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🦵</span>
+                        <span class="text-sm font-semibold text-white">Приседания</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="squats" data-cam-mode="daily" class="ai-cam-open-btn sys-btn px-2.5 py-1 rounded text-[11px] font-hud font-bold text-sys-border">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="squatsDisplay" class="text-xl font-bold text-sys-border">0</span>
+                            <span class="text-xs text-sky-200/70">/ 30</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                    <div id="squatsBarFill" class="h-full bg-sys-border progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-ex="squats" data-val="1" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+1</button>
+                    <button type="button" data-ex="squats" data-val="5" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+5</button>
+                    <button type="button" data-ex="squats" data-val="10" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+10</button>
+                    <button type="button" data-reset="squats" class="ex-reset-btn sys-btn px-3 py-2 rounded-lg text-xs text-rose-300 border-rose-400/30 hover:bg-rose-500/20" title="Сбросить">↺</button>
+                </div>
+            </div>
+
+            <!-- Пресс -->
+            <div class="bg-slate-900/60 border border-sys-border/25 rounded-lg p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🔥</span>
+                        <span class="text-sm font-semibold text-white">Пресс</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="abs" data-cam-mode="daily" class="ai-cam-open-btn sys-btn px-2.5 py-1 rounded text-[11px] font-hud font-bold text-sys-border">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="absDisplay" class="text-xl font-bold text-sys-border">0</span>
+                            <span class="text-xs text-sky-200/70">/ 30</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                    <div id="absBarFill" class="h-full bg-sys-border progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-ex="abs" data-val="1" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+1</button>
+                    <button type="button" data-ex="abs" data-val="5" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+5</button>
+                    <button type="button" data-ex="abs" data-val="10" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+10</button>
+                    <button type="button" data-reset="abs" class="ex-reset-btn sys-btn px-3 py-2 rounded-lg text-xs text-rose-300 border-rose-400/30 hover:bg-rose-500/20" title="Сбросить">↺</button>
+                </div>
+            </div>
+
+            <!-- Поднятие гантели -->
+            <div class="bg-slate-900/60 border border-sys-border/25 rounded-lg p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🏋️</span>
+                        <span class="text-sm font-semibold text-white">Поднятие гантели</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-cam="dumbbell" data-cam-mode="daily" class="ai-cam-open-btn sys-btn px-2.5 py-1 rounded text-[11px] font-hud font-bold text-sys-border">
+                            📷 ИИ-камера
+                        </button>
+                        <div class="font-hud">
+                            <span id="dumbbellDisplay" class="text-xl font-bold text-sys-border">0</span>
+                            <span class="text-xs text-sky-200/70">/ 15</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                    <div id="dumbbellBarFill" class="h-full bg-sys-border progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-ex="dumbbell" data-val="1" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+1</button>
+                    <button type="button" data-ex="dumbbell" data-val="5" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+5</button>
+                    <button type="button" data-ex="dumbbell" data-val="10" class="ex-btn sys-btn flex-1 py-2 rounded-lg text-xs font-hud font-bold">+10</button>
+                    <button type="button" data-reset="dumbbell" class="ex-reset-btn sys-btn px-3 py-2 rounded-lg text-xs text-rose-300 border-rose-400/30 hover:bg-rose-500/20" title="Сбросить">↺</button>
+                </div>
+            </div>
+
+            <button id="completeDayBtn" type="button" class="w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.15em] uppercase transition border border-sys-border/40 bg-slate-800/70 text-sky-200/60 cursor-pointer">
+                ЗАВЕРШИТЬ ДЕНЬ / ЗАБРАТЬ НАГРАДУ
+            </button>
+        </section>
+
+        <!-- 3. КВЕСТ ИНТЕЛЛЕКТА И ЖУРНАЛ ПРОКАЧКИ -->
+        <section class="sys-window rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-purple-400/30 pb-2.5">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-purple-300 uppercase">МОДУЛЬ РАЗУМА</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">КВЕСТ ИНТЕЛЛЕКТА</h2>
+                </div>
+                <span class="text-[10px] font-hud font-semibold tracking-wider px-2.5 py-1 rounded bg-purple-500/15 text-purple-200 border border-purple-400/40">
+                    +INT XP
+                </span>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" data-int-task="english" data-xp="25" class="int-task-btn w-full flex items-center justify-between p-3 rounded-lg bg-slate-900/60 border border-purple-400/25 hover:border-purple-400/60 transition text-left cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent">✓</span>
+                        <span class="text-sm text-white font-medium">Английский язык (20 мин)</span>
+                    </div>
+                    <span class="font-hud text-xs font-bold text-purple-300">+25 INT</span>
+                </button>
+
+                <button type="button" data-int-task="chess" data-xp="20" class="int-task-btn w-full flex items-center justify-between p-3 rounded-lg bg-slate-900/60 border border-purple-400/25 hover:border-purple-400/60 transition text-left cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent">✓</span>
+                        <span class="text-sm text-white font-medium">Шахматы / шашки / логика</span>
+                    </div>
+                    <span class="font-hud text-xs font-bold text-purple-300">+20 INT</span>
+                </button>
+
+                <button type="button" data-int-task="project" data-xp="25" class="int-task-btn w-full flex items-center justify-between p-3 rounded-lg bg-slate-900/60 border border-purple-400/25 hover:border-purple-400/60 transition text-left cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent">✓</span>
+                        <span class="text-sm text-white font-medium">Код / проект / чтение</span>
+                    </div>
+                    <span class="font-hud text-xs font-bold text-purple-300">+25 INT</span>
+                </button>
+            </div>
+
+            <!-- Мини-тест от Системы -->
+            <div class="bg-slate-950/70 border border-purple-400/30 rounded-lg p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="text-xs font-hud font-bold text-purple-300 tracking-wider">⚡ МИНИ-ТЕСТ ОТ СИСТЕМЫ</div>
+                    <button id="startQuizBtn" type="button" class="px-3 py-1.5 rounded-lg bg-purple-500/20 border border-purple-400/60 text-purple-200 text-xs font-hud font-bold hover:bg-purple-500 hover:text-white transition cursor-pointer">
+                        ПОЛУЧИТЬ ВОПРОС
+                    </button>
+                </div>
+                <div id="quizBox" class="hidden space-y-2 pt-1">
+                    <p id="quizQuestion" class="text-sm text-sky-100 leading-relaxed"></p>
+                    <div id="quizOptions" class="grid grid-cols-1 gap-1.5"></div>
+                    <p id="quizFeedback" class="text-xs font-medium hidden"></p>
+                </div>
+            </div>
+
+            <!-- Журнал прокачки -->
+            <div class="pt-2 border-t border-sys-border/20">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="text-[10px] font-hud tracking-[0.2em] text-sys-border uppercase">ЖУРНАЛ ПРОКАЧКИ</div>
+                    <span class="text-[10px] text-sky-200/50 font-hud">ПОСЛЕДНИЕ ДЕЙСТВИЯ</span>
+                </div>
+                <div id="progressLogList" class="space-y-1.5 max-h-36 overflow-y-auto sys-scroll pr-1 text-xs">
+                    <div class="text-sky-200/50 font-hud">Действия пока не зафиксированы.</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. ИИ-АССИСТЕНТ СИСТЕМА (Gemini API) -->
+        <section class="sys-window rounded-xl p-4 sm:p-5 flex flex-col">
+            <div class="flex items-center justify-between border-b border-sys-border/25 pb-2.5 mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-2.5 h-2.5 rounded-full bg-sys-border shadow-[0_0_8px_#00d4ff]"></div>
+                    <div>
+                        <div class="text-[10px] font-hud tracking-[0.22em] text-sys-border uppercase">ИИ-МОДУЛЬ</div>
+                        <h2 class="text-sm font-bold text-white">СИСТЕМА // АССИСТЕНТ</h2>
+                    </div>
+                </div>
+                <span class="text-[10px] font-hud text-sys-border/80 border border-sys-border/30 px-2 py-0.5 rounded">GEMINI</span>
+            </div>
+
+            <div id="chatMessages" class="h-60 overflow-y-auto sys-scroll space-y-2.5 pr-1 mb-3 text-sm">
+                <div class="bg-sys-border/10 border border-sys-border/30 rounded-lg p-3 text-sky-100 leading-relaxed">
+                    <div class="text-[10px] font-hud text-sys-border tracking-widest mb-1">[ СИСТЕМА ]</div>
+                    Игрок подключён. Я контролирую твой прогресс. Задай вопрос по тренировке, восстановлению или запроси дополнительный квест.
+                </div>
+            </div>
+
+            <div class="flex gap-1.5 overflow-x-auto pb-2 mb-1">
+                <button type="button" class="quick-prompt shrink-0 text-[11px] px-2.5 py-1 rounded-full border border-sys-border/30 bg-sky-500/10 text-sky-200 hover:bg-sys-border/20 transition cursor-pointer">Дай доп. квест</button>
+                <button type="button" class="quick-prompt shrink-0 text-[11px] px-2.5 py-1 rounded-full border border-sys-border/30 bg-sky-500/10 text-sky-200 hover:bg-sys-border/20 transition cursor-pointer">Совет по бегу 10 км</button>
+                <button type="button" class="quick-prompt shrink-0 text-[11px] px-2.5 py-1 rounded-full border border-sys-border/30 bg-sky-500/10 text-sky-200 hover:bg-sys-border/20 transition cursor-pointer">Как восстановиться?</button>
+            </div>
+
+        <footer class="text-center text-[11px] text-sky-200/40 font-hud tracking-widest pt-2 space-y-2.5">
+            <div class="flex items-center justify-center gap-2.5">
+                <button id="exportJsonBtn" type="button" class="sys-btn px-3.5 py-2 rounded-lg text-xs font-hud font-bold tracking-wider uppercase text-sys-border">
+                    ⬇ Экспорт JSON
+                </button>
+                <button id="importJsonBtn" type="button" class="sys-btn px-3.5 py-2 rounded-lg text-xs font-hud font-bold tracking-wider uppercase text-emerald-300 border-emerald-400/50 hover:bg-emerald-500/20">
+                    ⬆ Импорт JSON
+                </button>
+                <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden">
+            </div>
+            <div>ПРОГРЕСС СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ • ЛОКАЛЬНОЕ ХРАНИЛИЩЕ</div>
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // ============================================================
+            // 1. КОНСТАНТЫ И БЕЗОПАСНОЕ ХРАНИЛИЩЕ (localStorage)
+            // ============================================================
+            const STORAGE_KEY = 'solo_leveling_system_v2';
+
+            const RANKS = [
+                { minLevel: 1,  rank: 'E', color: '#00d4ff' },
+                { minLevel: 5,  rank: 'D', color: '#38bdf8' },
+                { minLevel: 10, rank: 'C', color: '#00ff9d' },
+                { minLevel: 18, rank: 'B', color: '#a855f7' },
+                { minLevel: 28, rank: 'A', color: '#f97316' },
+                { minLevel: 40, rank: 'S', color: '#ffd700' }
+            ];
+
+            const GOALS = {
+                run: 10.0,
+                pushups: 30,
+                squats: 30,
+                abs: 30,
+                dumbbell: 15
+            };
+
+            const PENALTY_GOALS = {
+                pushups: 20,
+                squats: 30,
+                abs: 30,
+                plankSec: 120
+            };
+
+            const STAT_LABELS = {
+                str: 'СИЛА',
+                vit: 'ВЫНОСЛИВОСТЬ',
+                agi: 'ЛОВКОСТЬ',
+                int: 'ИНТЕЛЛЕКТ'
+            };
+
+            const EXERCISE_CONFIG = {
+                pushups: {
+                    title: 'Отжимания',
+                    hint: 'Поставьте камеру сбоку: должны быть видны плечо, локоть и запястье.'
+                },
+                squats: {
+                    title: 'Приседания',
+                    hint: 'Встаньте в профиль или полуоборот: должны быть видны таз, колено и лодыжка.'
+                },
+                abs: {
+                    title: 'Пресс',
+                    hint: 'Расположите камеру сбоку на уровне коврика: видны плечо, таз и колено.'
+                },
+                dumbbell: {
+                    title: 'Поднятие гантели',
+                    hint: 'Держите руку с гантелью в кадре: видны плечо, локоть и запястье.'
+                }
+            };
+
+            function cloneDefaultState() {
+                return {
+                    name: 'Охотник',
+                    level: 1,
+                    xp: 0,
+                    xpMax: 100,
+                    streak: 0,
+                    dayCount: 1,
+                    stats: { str: 10, vit: 10, agi: 10, int: 10 },
+                    statXp: { str: 0, vit: 0, agi: 0, int: 0 },
+                    intTasks: { english: false, chess: false, project: false },
+                    progressLog: [],
+                    daily: { run: 0, pushups: 0, squats: 0, abs: 0, dumbbell: 0 },
+                    penalty: {
+                        active: false,
+                        triggeredDate: null,
+                        pushups: 0,
+                        squats: 0,
+                        abs: 0,
+                        plankRemaining: PENALTY_GOALS.plankSec
+                    }
+                };
+            }
+
+            function loadState() {
+                const def = cloneDefaultState();
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return def;
+                    const parsed = JSON.parse(raw);
+                    return normalizeImportedState(parsed, def);
+                } catch (e) {
+                    return def;
+                }
+            }
+
+            function isPlainObject(val) {
+                return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+            }
+
+            function toFiniteNumber(val, fallback, min, max) {
+                if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+                let n = val;
+                if (typeof min === 'number') n = Math.max(min, n);
+                if (typeof max === 'number') n = Math.min(max, n);
+                return n;
+            }
+
+            function normalizeImportedState(raw, fallbackDef) {
+                const def = fallbackDef || cloneDefaultState();
+                if (!isPlainObject(raw)) {
+                    throw new Error('Некорректный формат файла бэкапа.');
+                }
+
+                // Поддержка обёртки { version, exportedAt, state } или прямого объекта состояния
+                const payload = isPlainObject(raw.state) ? raw.state : raw;
+
+                // Базовая проверка ключей схемы
+                const hasKnownKey =
+                    'level' in payload ||
+                    'xp' in payload ||
+                    'stats' in payload ||
+                    'daily' in payload ||
+                    'penalty' in payload;
+                if (!hasKnownKey) {
+                    throw new Error('Файл не содержит данных Системы.');
+                }
+
+                const srcStats = isPlainObject(payload.stats) ? payload.stats : {};
+                const srcStatXp = isPlainObject(payload.statXp) ? payload.statXp : {};
+                const srcIntTasks = isPlainObject(payload.intTasks) ? payload.intTasks : {};
+                const srcDaily = isPlainObject(payload.daily) ? payload.daily : {};
+                const srcPenalty = isPlainObject(payload.penalty) ? payload.penalty : {};
+
+                const normalizedLog = Array.isArray(payload.progressLog)
+                    ? payload.progressLog
+                        .filter((item) => isPlainObject(item) && typeof item.text === 'string')
+                        .slice(0, 12)
+                        .map((item) => ({
+                            time: typeof item.time === 'string' ? item.time.slice(0, 12) : '--:--',
+                            text: item.text.slice(0, 180),
+                            accent: typeof item.accent === 'string' ? item.accent : 'text-sys-border'
+                        }))
+                    : [];
+
+                const rawName = typeof payload.name === 'string' ? payload.name.trim().slice(0, 20) : '';
+
+                return {
+                    name: rawName || def.name,
+                    level: Math.round(toFiniteNumber(payload.level, def.level, 1, 999)),
+                    xp: Math.max(0, toFiniteNumber(payload.xp, def.xp, 0, 1e9)),
+                    xpMax: Math.max(50, toFiniteNumber(payload.xpMax, def.xpMax, 50, 1e9)),
+                    streak: Math.round(toFiniteNumber(payload.streak, def.streak, 0, 1e6)),
+                    dayCount: Math.round(toFiniteNumber(payload.dayCount, def.dayCount, 1, 1e6)),
+                    stats: {
+                        str: Math.round(toFiniteNumber(srcStats.str, def.stats.str, 1, 9999)),
+                        vit: Math.round(toFiniteNumber(srcStats.vit, def.stats.vit, 1, 9999)),
+                        agi: Math.round(toFiniteNumber(srcStats.agi, def.stats.agi, 1, 9999)),
+                        int: Math.round(toFiniteNumber(srcStats.int, def.stats.int, 1, 9999))
+                    },
+                    statXp: {
+                        str: +toFiniteNumber(srcStatXp.str, def.statXp.str, 0, 99.9).toFixed(1),
+                        vit: +toFiniteNumber(srcStatXp.vit, def.statXp.vit, 0, 99.9).toFixed(1),
+                        agi: +toFiniteNumber(srcStatXp.agi, def.statXp.agi, 0, 99.9).toFixed(1),
+                        int: +toFiniteNumber(srcStatXp.int, def.statXp.int, 0, 99.9).toFixed(1)
+                    },
+                    intTasks: {
+                        english: Boolean(srcIntTasks.english),
+                        chess: Boolean(srcIntTasks.chess),
+                        project: Boolean(srcIntTasks.project)
+                    },
+                    progressLog: normalizedLog,
+                    daily: {
+                        run: +toFiniteNumber(srcDaily.run, def.daily.run, 0, 1000).toFixed(3),
+                        pushups: Math.round(toFiniteNumber(srcDaily.pushups, def.daily.pushups, 0, 10000)),
+                        squats: Math.round(toFiniteNumber(srcDaily.squats, def.daily.squats, 0, 10000)),
+                        abs: Math.round(toFiniteNumber(srcDaily.abs, def.daily.abs, 0, 10000)),
+                        dumbbell: Math.round(toFiniteNumber(srcDaily.dumbbell, def.daily.dumbbell, 0, 10000))
+                    },
+                    penalty: {
+                        active: Boolean(srcPenalty.active),
+                        triggeredDate: typeof srcPenalty.triggeredDate === 'string' ? srcPenalty.triggeredDate.slice(0, 10) : null,
+                        pushups: Math.round(toFiniteNumber(srcPenalty.pushups, def.penalty.pushups, 0, 10000)),
+                        squats: Math.round(toFiniteNumber(srcPenalty.squats, def.penalty.squats, 0, 10000)),
+                        abs: Math.round(toFiniteNumber(srcPenalty.abs, def.penalty.abs, 0, 10000)),
+                        plankRemaining: Math.round(toFiniteNumber(srcPenalty.plankRemaining, def.penalty.plankRemaining, 0, PENALTY_GOALS.plankSec))
+                    }
+                };
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                } catch (e) {
+                    // Игнорируем ошибки квоты/приватного режима
+                }
+            }
+
+            // ============================================================
+            // 1.1 ЭКСПОРТ И ИМПОРТ JSON-БЭКАПА
+            // ============================================================
+            const exportJsonBtn = document.getElementById('exportJsonBtn');
+            const importJsonBtn = document.getElementById('importJsonBtn');
+            const importJsonInput = document.getElementById('importJsonInput');
+
+            function formatLocalDateYYYYMMDD(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                return y + '-' + m + '-' + d;
+            }
+
+            exportJsonBtn.addEventListener('click', () => {
+                try {
+                    const backupPayload = {
+                        app: 'solo-leveling-system',
+                        version: 2,
+                        exportedAt: new Date().toISOString(),
+                        state: state
+                    };
+                    const jsonStr = JSON.stringify(backupPayload, null, 2);
+                    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const filename = 'solo-leveling-backup-' + formatLocalDateYYYYMMDD(new Date()) + '.json';
+
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = filename;
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                    addLogEntry('Экспортирован JSON-бэкап (' + filename + ')', 'text-sys-border');
+                    saveState();
+                    render();
+                    showToast('Бэкап сохранён: ' + filename);
+                } catch (err) {
+                    showToast('Ошибка экспорта JSON-файла.');
+                }
+            });
+
+            importJsonBtn.addEventListener('click', () => {
+                importJsonInput.value = '';
+                importJsonInput.click();
+            });
+
+            importJsonInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const text = String(reader.result || '');
+                        const parsed = JSON.parse(text);
+                        const nextState = normalizeImportedState(parsed, cloneDefaultState());
+                        stopGps();
+                        stopPlankTimer();
+                        state = nextState;
+                        addLogEntry('Импортирован JSON-бэкап (' + file.name + ')', 'text-sys-success');
+                        saveState();
+                        render();
+                        showToast('Прогресс восстановлен из ' + file.name);
+                    } catch (err) {
+                        showToast('Ошибка импорта: файл повреждён или имеет неверный формат.');
+                    }
+                };
+                reader.onerror = () => {
+                    showToast('Не удалось прочитать выбранный файл.');
+                };
+                reader.readAsText(file, 'utf-8');
+            });
+
+            // ============================================================
+            // 3. ПРОГРЕСС, XP, СТАТЫ И ЖУРНАЛ
+            // ============================================================
+            function getRankInfo(level) {
+                let current = RANKS[0];
+                for (const r of RANKS) {
+                    if (level >= r.minLevel) current = r;
+                }
+                return current;
+            }
+
+            function addLogEntry(text, accent) {
+                const now = new Date();
+                const time = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                state.progressLog.unshift({ time, text, accent: accent || 'text-sys-border' });
+                if (state.progressLog.length > 12) state.progressLog.pop();
+            }
+
+            function addXP(amount) {
+                state.xp = Math.max(0, state.xp + amount);
+                let leveledUp = false;
+                while (state.xp >= state.xpMax) {
+                    state.xp -= state.xpMax;
+                    state.level += 1;
+                    state.xpMax = Math.round(state.xpMax * 1.25);
+                    leveledUp = true;
+                }
+                if (leveledUp) {
+                    const rankInfo = getRankInfo(state.level);
+                    showModal(
+                        'УРОВЕНЬ ПОВЫШЕН: ' + state.level,
+                        'Поздравляем, ' + state.name + '. Текущий ранг: ' + rankInfo.rank + '.'
+                    );
+                }
+            }
+
+            function addStatXP(statKey, amount, reason) {
+                if (!amount || amount <= 0) return;
+                state.statXp[statKey] = +(state.statXp[statKey] + amount).toFixed(1);
+                const label = STAT_LABELS[statKey];
+                const colorMap = {
+                    str: 'text-rose-300',
+                    vit: 'text-emerald-300',
+                    agi: 'text-sky-300',
+                    int: 'text-purple-300'
+                };
+                if (reason) {
+                    const valStr = amount % 1 === 0 ? amount : amount.toFixed(1);
+                    addLogEntry(reason + ' → +' + valStr + ' ' + label, colorMap[statKey]);
+                }
+                while (state.statXp[statKey] >= 100) {
+                    state.statXp[statKey] = +(state.statXp[statKey] - 100).toFixed(1);
+                    state.stats[statKey] += 1;
+                    showToast(label + ' +1! (ур. ' + state.stats[statKey] + ')');
+                    addLogEntry('УРОВЕНЬ ХАРАКТЕРИСТИКИ: ' + label + ' +1 → ' + state.stats[statKey], 'text-sys-gold');
+                }
+            }
+
+            function applyExerciseStats(ex, count, viaCamera) {
+                const suffix = viaCamera ? ' (ИИ)' : '';
+                if (ex === 'pushups') {
+                    addStatXP('str', count * (viaCamera ? 4 : 3), 'Отжимания x' + count + suffix);
+                } else if (ex === 'dumbbell') {
+                    addStatXP('str', count * (viaCamera ? 7 : 5), 'Гантель x' + count + suffix);
+                } else if (ex === 'abs') {
+                    addStatXP('vit', +(count * (viaCamera ? 3.5 : 2.5)).toFixed(1), 'Пресс x' + count + suffix);
+                } else if (ex === 'squats') {
+                    addStatXP('agi', count * (viaCamera ? 4 : 3), 'Приседания x' + count + suffix);
+                }
+            }
+
+            function applyRunStats(km, sourceLabel) {
+                if (km <= 0) return;
+                const label = sourceLabel || 'Бег';
+                addStatXP('vit', +(km * 35).toFixed(1), label + ' ' + km.toFixed(2) + ' км');
+                addStatXP('agi', +(km * 15).toFixed(1), label + ' ' + km.toFixed(2) + ' км');
+            }
+
+            function isAllQuestsCompleted() {
+                return (
+                    state.daily.run >= GOALS.run &&
+                    state.daily.pushups >= GOALS.pushups &&
+                    state.daily.squats >= GOALS.squats &&
+                    state.daily.abs >= GOALS.abs &&
+                    state.daily.dumbbell >= GOALS.dumbbell
+                );
+            }
+
+            function isPenaltyCompleted() {
+                return (
+                    state.penalty.pushups >= PENALTY_GOALS.pushups &&
+                    state.penalty.squats >= PENALTY_GOALS.squats &&
+                    state.penalty.abs >= PENALTY_GOALS.abs &&
+                    state.penalty.plankRemaining <= 0
+                );
+            }
+
+            function formatMMSS(totalSec) {
+                const s = Math.max(0, Math.floor(totalSec));
+                return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+            }
+
+            // ============================================================
+            // 4. ОТРИСОВКА ИНТЕРФЕЙСА
+            // ============================================================
+            function render() {
+                document.body.classList.toggle('penalty-mode', Boolean(state.penalty.active));
+                document.getElementById('penaltyBanner').classList.toggle('hidden', !state.penalty.active);
+                document.getElementById('penaltyQuestCard').classList.toggle('hidden', !state.penalty.active);
+
+                document.getElementById('playerNameInput').value = state.name;
+                document.getElementById('currentDateDisplay').textContent = 'День ' + state.dayCount;
+                document.getElementById('streakDisplay').textContent = state.streak;
+                document.getElementById('levelDisplay').textContent = state.level;
+
+                const rankInfo = getRankInfo(state.level);
+                const rankBadge = document.getElementById('rankBadge');
+                rankBadge.textContent = rankInfo.rank;
+                rankBadge.style.color = rankInfo.color;
+                rankBadge.style.borderColor = rankInfo.color;
+
+                document.getElementById('xpCurrent').textContent = state.xp;
+                document.getElementById('xpMax').textContent = state.xpMax;
+                document.getElementById('xpBarFill').style.width = Math.min(100, (state.xp / state.xpMax) * 100) + '%';
+
+                // Штрафная карточка
+                if (state.penalty.active) {
+                    document.getElementById('penPushupsDisplay').textContent = state.penalty.pushups;
+                    document.getElementById('penSquatsDisplay').textContent = state.penalty.squats;
+                    document.getElementById('penAbsDisplay').textContent = state.penalty.abs;
+
+                    document.getElementById('penPushupsBar').style.width = Math.min(100, (state.penalty.pushups / PENALTY_GOALS.pushups) * 100) + '%';
+                    document.getElementById('penSquatsBar').style.width = Math.min(100, (state.penalty.squats / PENALTY_GOALS.squats) * 100) + '%';
+                    document.getElementById('penAbsBar').style.width = Math.min(100, (state.penalty.abs / PENALTY_GOALS.abs) * 100) + '%';
+
+                    document.getElementById('plankTimerDisplay').textContent = formatMMSS(state.penalty.plankRemaining);
+                    const plankPct = ((PENALTY_GOALS.plankSec - state.penalty.plankRemaining) / PENALTY_GOALS.plankSec) * 100;
+                    document.getElementById('plankBar').style.width = Math.min(100, Math.max(0, plankPct)) + '%';
+
+                    const clearBtn = document.getElementById('clearPenaltyBtn');
+                    if (isPenaltyCompleted()) {
+                        clearBtn.className = 'w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.12em] uppercase transition border border-sys-success bg-emerald-500/25 text-sys-success shadow-[0_0_18px_rgba(0,255,157,0.35)] hover:bg-emerald-500 hover:text-slate-950 cursor-pointer';
+                    } else {
+                        clearBtn.className = 'w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.12em] uppercase transition border border-rose-400/40 bg-slate-900/70 text-rose-200/50 cursor-pointer';
+                    }
+                }
+
+                // Характеристики
+                document.getElementById('statStr').textContent = state.stats.str;
+                document.getElementById('statVit').textContent = state.stats.vit;
+                document.getElementById('statAgi').textContent = state.stats.agi;
+                document.getElementById('statInt').textContent = state.stats.int;
+
+                ['Str', 'Vit', 'Agi', 'Int'].forEach((cap) => {
+                    const key = cap.toLowerCase();
+                    const val = +(state.statXp[key] || 0).toFixed(1);
+                    document.getElementById('stat' + cap + 'Bar').style.width = Math.min(100, val) + '%';
+                    document.getElementById('stat' + cap + 'Xp').textContent = (val % 1 === 0 ? val : val.toFixed(1)) + '/100';
+                });
+
+                // Квест интеллекта
+                document.querySelectorAll('.int-task-btn').forEach((btn) => {
+                    const task = btn.dataset.intTask;
+                    const done = Boolean(state.intTasks[task]);
+                    const check = btn.querySelector('.int-check');
+                    if (done) {
+                        btn.classList.add('border-purple-400', 'bg-purple-500/15');
+                        check.className = 'int-check w-5 h-5 rounded border border-purple-400 bg-purple-500 flex items-center justify-center text-xs text-white font-bold';
+                    } else {
+                        btn.classList.remove('border-purple-400', 'bg-purple-500/15');
+                        check.className = 'int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent';
+                    }
+                });
+
+                // Журнал прокачки
+                const logEl = document.getElementById('progressLogList');
+                if (!state.progressLog.length) {
+                    logEl.innerHTML = '<div class="text-sky-200/50 font-hud">Действия пока не зафиксированы.</div>';
+                } else {
+                    logEl.innerHTML = state.progressLog.map((item) => (
+                        '<div class="flex items-start gap-2 bg-slate-900/55 border border-sys-border/15 rounded px-2.5 py-1.5">' +
+                        '<span class="font-hud text-[10px] text-sky-200/45 shrink-0 mt-0.5">' + escapeHtml(item.time) + '</span>' +
+                        '<span class="text-[11px] leading-snug ' + escapeHtml(item.accent || 'text-sky-100') + '">' + escapeHtml(item.text) + '</span>' +
+                        '</div>'
+                    )).join('');
+                }
+
+                // Ежедневные задания
+                document.getElementById('runCurrentDisplay').textContent = state.daily.run.toFixed(2);
+                document.getElementById('runBarFill').style.width = Math.min(100, (state.daily.run / GOALS.run) * 100) + '%';
+
+                ['pushups', 'squats', 'abs', 'dumbbell'].forEach((key) => {
+                    document.getElementById(key + 'Display').textContent = state.daily[key];
+                    document.getElementById(key + 'BarFill').style.width = Math.min(100, (state.daily[key] / GOALS[key]) * 100) + '%';
+                });
+
+                if (activeCamExercise) {
+                    if (activeCamMode === 'penalty') {
+                        document.getElementById('aiCamReps').textContent = state.penalty[activeCamExercise] || 0;
+                        document.getElementById('aiCamGoal').textContent = PENALTY_GOALS[activeCamExercise] || 20;
+                    } else {
+                        document.getElementById('aiCamReps').textContent = state.daily[activeCamExercise];
+                        document.getElementById('aiCamGoal').textContent = GOALS[activeCamExercise];
+                    }
+                }
+
+                const completed = isAllQuestsCompleted();
+                const badge = document.getElementById('questStatusBadge');
+                const btn = document.getElementById('completeDayBtn');
+
+                if (state.penalty.active) {
+                    badge.textContent = 'ШТРАФНАЯ ЗОНА';
+                    badge.className = 'text-[11px] font-hud font-semibold tracking-wider px-2.5 py-1 rounded bg-rose-500/25 text-rose-300 border border-rose-400/60';
+                    btn.textContent = 'ЗАБЛОКИРОВАНО (ВЫПОЛНИТЕ ШТРАФ)';
+                    btn.className = 'w-full py-3.5 rounded-xl font-hud font-bold text-sm tracking-[0.12em] uppercase transition border border-rose-500/50 bg-rose-950/70 text-rose-300/70 cursor-pointer';
+                } else if (completed) {
+                    badge.textContent = 'ВЫПОЛНЕНО';
+                    badge.className = 'text-[11px] font-hud font-semibold tracking-wider px-2.5 py-1 rounded bg-emerald-500/20 text-sys-success border border-sys-success/50 text-glow-success';
+                    btn.textContent = 'ЗАВЕРШИТЬ ДЕНЬ / ЗАБРАТЬ НАГРАДУ';
+                    btn.className = 'w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.15em] uppercase transition border border-sys-success bg-emerald-500/25 text-sys-success shadow-[0_0_18px_rgba(0,255,157,0.3)] hover:bg-emerald-500 hover:text-slate-950 cursor-pointer';
+                } else {
+                    badge.textContent = 'В ПРОЦЕССЕ';
+                    badge.className = 'text-[11px] font-hud font-semibold tracking-wider px-2.5 py-1 rounded bg-sky-500/15 text-sys-border border border-sys-border/40';
+                    btn.textContent = 'ЗАВЕРШИТЬ ДЕНЬ / ЗАБРАТЬ НАГРАДУ';
+                    btn.className = 'w-full py-3.5 rounded-xl font-hud font-bold text-base tracking-[0.15em] uppercase transition border border-sys-border/40 bg-slate-800/70 text-sky-200/60 cursor-pointer';
+                }
+            }
+
+            // ============================================================
+            // 5. GPS ТРЕКЕР ДИСТАНЦИИ (Haversine)
+            // ============================================================
+            function haversineKm(lat1, lon1, lat2, lon2) {
+                const R = 6371;
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLon = (lon2 - lon1) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+            function setGpsUI(active, statusMsg) {
+                const dot = document.getElementById('gpsDot');
+                const statusText = document.getElementById('gpsStatusText');
+                const btnText = document.getElementById('gpsBtnText');
+                const labelSpan = statusText.querySelector('span:last-child');
+                if (active) {
+                    dot.className = 'relative inline-block w-2 h-2 rounded-full bg-sys-success gps-active-dot';
+                    btnText.textContent = '■ СТОП GPS';
+                } else {
+                    dot.className = 'relative inline-block w-2 h-2 rounded-full bg-slate-500';
+                    btnText.textContent = '▶ СТАРТ GPS';
+                }
+                if (labelSpan) labelSpan.textContent = statusMsg;
+            }
+
+            function stopGps() {
+                if (gpsWatchId !== null && navigator.geolocation) {
+                    navigator.geolocation.clearWatch(gpsWatchId);
+                }
+                gpsWatchId = null;
+                lastGpsPos = null;
+                setGpsUI(false, 'GPS: ожидание');
+            }
+
+            document.getElementById('gpsToggleBtn').addEventListener('click', () => {
+                if (gpsWatchId !== null) {
+                    stopGps();
+                    showToast('GPS-трекинг остановлен');
+                    return;
+                }
+                if (!navigator.geolocation) {
+                    showToast('Геолокация не поддерживается этим браузером.');
+                    return;
+                }
+                setGpsUI(true, 'GPS: поиск сигнала...');
+                gpsWatchId = navigator.geolocation.watchPosition(
+                    (pos) => {
+                        const lat = pos.coords.latitude;
+                        const lon = pos.coords.longitude;
+                        if (lastGpsPos) {
+                            const dist = haversineKm(lastGpsPos.lat, lastGpsPos.lon, lat, lon);
+                            if (dist >= 0.005 && dist < 0.5) {
+                                state.daily.run = +(state.daily.run + dist).toFixed(3);
+                                applyRunStats(dist, 'GPS');
+                                addXP(Math.max(1, Math.round(dist * 10)));
+                                saveState();
+                                render();
+                            }
+                        }
+                        lastGpsPos = { lat, lon };
+                        setGpsUI(true, 'GPS: активен (±' + Math.round(pos.coords.accuracy || 0) + ' м)');
+                    },
+                    () => {
+                        stopGps();
+                        showToast('Не удалось получить GPS. Используйте кнопки +0.5 / +1 км.');
+                    },
+                    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+                );
+            });
+
+            // ============================================================
+            // 6. ОБРАБОТЧИКИ КНОПОК ИГРОКА И ЗАДАНИЙ
+            // ============================================================
+            document.getElementById('playerNameInput').addEventListener('change', (e) => {
+                state.name = e.target.value.trim() || 'Охотник';
+                saveState();
+                render();
+                showToast('Имя изменено на «' + state.name + '»');
+            });
+
+            document.querySelectorAll('.ex-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const ex = btn.dataset.ex;
+                    const val = parseInt(btn.dataset.val, 10);
+                    state.daily[ex] += val;
+                    applyExerciseStats(ex, val, false);
+                    addXP(val);
+                    saveState();
+                    render();
+                });
+            });
+
+            document.querySelectorAll('.ex-reset-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const ex = btn.dataset.reset;
+                    state.daily[ex] = 0;
+                    saveState();
+                    render();
+                    showToast('Счётчик упражнения сброшен');
+                });
+            });
+
+            document.querySelectorAll('.run-add-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const km = parseFloat(btn.dataset.run);
+                    state.daily.run = +(state.daily.run + km).toFixed(3);
+                    applyRunStats(km, 'Бег');
+                    addXP(Math.round(km * 10));
+                    saveState();
+                    render();
+                    showToast('+' + km + ' км добавлено вручную');
+                });
+            });
+
+            document.getElementById('runResetBtn').addEventListener('click', () => {
+                state.daily.run = 0;
+                saveState();
+                render();
+                showToast('Дистанция сброшена');
+            });
+
+            document.querySelectorAll('.int-task-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const task = btn.dataset.intTask;
+                    const xp = parseInt(btn.dataset.xp, 10);
+                    if (state.intTasks[task]) {
+                        showToast('Эта задача на сегодня уже засчитана.');
+                        return;
+                    }
+                    state.intTasks[task] = true;
+                    const label = btn.querySelector('span.text-sm').textContent.trim();
+                    addStatXP('int', xp, label);
+                    addXP(15);
+                    saveState();
+                    render();
+                    showToast('+' + xp + ' INT XP получено!');
+                });
+            });
+
+            document.getElementById('completeDayBtn').addEventListener('click', () => {
+                if (state.penalty.active) {
+                    showToast('Доступ заблокирован! Сначала выполните Штрафной квест.');
+                    return;
+                }
+                if (!isAllQuestsCompleted()) {
+                    showToast('Выполните все ежедневные задания, чтобы забрать награду!');
+                    return;
+                }
+                state.streak += 1;
+                state.dayCount += 1;
+                state.daily = { run: 0, pushups: 0, squats: 0, abs: 0, dumbbell: 0 };
+                state.intTasks = { english: false, chess: false, project: false };
+                const bonusXP = 150 + state.streak * 10;
+                addXP(bonusXP);
+                addLogEntry('День завершён! Серия: ' + state.streak + ' дн. (+' + bonusXP + ' XP)', 'text-sys-gold');
+                saveState();
+                render();
+                showToast('День завершён! Получено +' + bonusXP + ' XP.');
+            });
+
+            // ============================================================
+            // 7. МИНИ-ТЕСТ ОТ СИСТЕМЫ
+            // ============================================================
+            const FALLBACK_QUIZZES = [
+                { q: 'Чему равно 15% от 200?', options: ['20', '25', '30', '35'], answer: 2, xp: 15 },
+                { q: 'Перевод слова "Resilience":', options: ['Усталость', 'Стойкость', 'Случайность', 'Ограничение'], answer: 1, xp: 20 },
+                { q: 'Продолжите ряд: 2, 6, 12, 20, 30, ...', options: ['36', '40', '42', '44'], answer: 2, xp: 20 },
+                { q: 'Метод массива JS, возвращающий новый массив:', options: ['forEach()', 'map()', 'push()', 'pop()'], answer: 1, xp: 25 }
+            ];
+
+            const startQuizBtn = document.getElementById('startQuizBtn');
+            const quizBox = document.getElementById('quizBox');
+            const quizQuestion = document.getElementById('quizQuestion');
+            const quizOptions = document.getElementById('quizOptions');
+            const quizFeedback = document.getElementById('quizFeedback');
+
+            function renderQuiz(quiz) {
+                quizQuestion.textContent = quiz.q;
+                quizFeedback.classList.add('hidden');
+                quizOptions.innerHTML = '';
+                quiz.options.forEach((opt, idx) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full text-left px-3 py-2 rounded-lg bg-slate-900 border border-purple-400/30 text-xs text-sky-100 hover:bg-purple-500/20 hover:border-purple-400 transition cursor-pointer';
+                    btn.textContent = opt;
+                    btn.addEventListener('click', () => {
+                        Array.from(quizOptions.children).forEach((b) => { b.disabled = true; });
+                        quizFeedback.classList.remove('hidden');
+                        if (idx === quiz.answer) {
+                            btn.className = 'w-full text-left px-3 py-2 rounded-lg bg-emerald-500/25 border border-sys-success text-xs text-sys-success font-bold';
+                            const gain = quiz.xp || 20;
+                            quizFeedback.className = 'text-xs font-medium text-sys-success';
+                            quizFeedback.textContent = 'Верно! Начислено +' + gain + ' INT XP.';
+                            addStatXP('int', gain, 'Мини-тест Системы');
+                            addXP(10);
+                            saveState();
+                            render();
+                        } else {
+                            btn.className = 'w-full text-left px-3 py-2 rounded-lg bg-rose-500/25 border border-rose-400 text-xs text-rose-300';
+                            if (quizOptions.children[quiz.answer]) {
+                                quizOptions.children[quiz.answer].className = 'w-full text-left px-3 py-2 rounded-lg bg-emerald-500/20 border border-sys-success text-xs text-sys-success';
+                            }
+                            quizFeedback.className = 'text-xs font-medium text-rose-300';
+                            quizFeedback.textContent = 'Неверно. Попробуй другой вопрос.';
+                        }
+                    });
+                    quizOptions.appendChild(btn);
+                });
+            }
+
+            startQuizBtn.addEventListener('click', async () => {
+                quizBox.classList.remove('hidden');
+                quizQuestion.textContent = 'Генерация вопроса Системой...';
+                quizOptions.innerHTML = '';
+                quizFeedback.classList.add('hidden');
+                startQuizBtn.disabled = true;
+
+                try {
+                    const apiKey = '';
+                    const apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                    const res = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: 'Сгенерируй 1 короткий вопрос для тренировки логики, математики или английского на русском с 4 вариантами ответа. Верни строго JSON: {"q":"...","options":["...","...","...","..."],"answer":0,"xp":20}' }] }],
+                            generationConfig: { responseMimeType: 'application/json' }
+                        })
+                    });
+                    if (!res.ok) throw new Error('Quiz API error');
+                    const data = await res.json();
+                    const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+                    if (parsed.q && Array.isArray(parsed.options) && parsed.options.length >= 2) {
+                        renderQuiz(parsed);
+                    } else {
+                        throw new Error('Bad quiz format');
+                    }
+                } catch (e) {
+                    renderQuiz(FALLBACK_QUIZZES[Math.floor(Math.random() * FALLBACK_QUIZZES.length)]);
+                } finally {
+                    startQuizBtn.disabled = false;
+                }
+            });
+
+            // ============================================================
+            // 8. ШТРАФНОЙ ПРОТОКОЛ И ТАЙМЕР 08:00 - 22:00
+            // ============================================================
+            function stopPlankTimer() {
+                if (plankInterval) {
+                    clearInterval(plankInterval);
+                    plankInterval = null;
+                }
+                const btn = document.getElementById('plankStartBtn');
+                if (btn) btn.textContent = '▶ СТАРТ ПЛАНКИ';
+            }
+
+            function activatePenaltyZone(reason) {
+                if (state.penalty.active) return;
+                const todayKey = new Date().toISOString().slice(0, 10);
+                state.penalty = {
+                    active: true,
+                    triggeredDate: todayKey,
+                    pushups: 0,
+                    squats: 0,
+                    abs: 0,
+                    plankRemaining: PENALTY_GOALS.plankSec
+                };
+                state.streak = 0;
+                state.xp = Math.max(0, state.xp - 100);
+                state.statXp.vit = Math.max(0, +(state.statXp.vit - 15).toFixed(1));
+                addLogEntry('ШТРАФНАЯ ЗОНА: ' + reason + ' (-100 XP, -15 ВЫНОСЛ., серия сброшена)', 'text-rose-400');
+                saveState();
+                render();
+                showModal(
+                    'ШТРАФНОЙ ПРОТОКОЛ',
+                    'ВНИМАНИЕ: ВЫ НЕ ВЫПОЛНИЛИ ЕЖЕДНЕВНОЕ ЗАДАНИЕ. ВЫ ПЕРЕМЕЩЕНЫ В ШТРАФНУЮ ЗОНУ. Серия сброшена, списано -100 XP и -15 Выносливость XP.'
+                );
+            }
+
+            document.getElementById('testPenaltyBtn').addEventListener('click', () => {
+                activatePenaltyZone('Тестовая активация штрафа');
+            });
+
+            document.querySelectorAll('.pen-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if (!state.penalty.active) return;
+                    const ex = btn.dataset.pen;
+                    const val = parseInt(btn.dataset.val, 10);
+                    state.penalty[ex] = Math.min(PENALTY_GOALS[ex] + 50, state.penalty[ex] + val);
+                    saveState();
+                    render();
+                });
+            });
+
+            document.getElementById('plankStartBtn').addEventListener('click', () => {
+                if (!state.penalty.active) return;
+                if (plankInterval) {
+                    stopPlankTimer();
+                    return;
+                }
+                if (state.penalty.plankRemaining <= 0) return;
+                document.getElementById('plankStartBtn').textContent = '⏸ ПАУЗА';
+                plankInterval = setInterval(() => {
+                    state.penalty.plankRemaining = Math.max(0, state.penalty.plankRemaining - 1);
+                    saveState();
+                    render();
+                    if (state.penalty.plankRemaining <= 0) {
+                        stopPlankTimer();
+                        showToast('Планка 2:00 выполнена!');
+                    }
+                }, 1000);
+            });
+
+            document.getElementById('plankResetBtn').addEventListener('click', () => {
+                stopPlankTimer();
+                state.penalty.plankRemaining = PENALTY_GOALS.plankSec;
+                saveState();
+                render();
+            });
+
+            document.getElementById('clearPenaltyBtn').addEventListener('click', () => {
+                if (!isPenaltyCompleted()) {
+                    showToast('Выполните все требования Штрафного квеста!');
+                    return;
+                }
+                stopPlankTimer();
+                state.penalty.active = false;
+                addLogEntry('Штрафной квест выполнен. Выход из Штрафной зоны.', 'text-sys-success');
+                saveState();
+                render();
+                showModal('ШТРАФ СНЯТ', 'Штрафной квест выполнен. Доступ к основному интерфейсу Системы восстановлен.');
+            });
+
+            function updateWindowTimer() {
+                const now = new Date();
+                const hour = now.getHours();
+                const countdownEl = document.getElementById('windowCountdown');
+                const statusEl = document.getElementById('windowTimerStatus');
+
+                if (state.penalty.active) {
+                    countdownEl.textContent = 'ШТРАФ';
+                    statusEl.textContent = 'ВЫ В ШТРАФНОЙ ЗОНЕ';
+                    statusEl.className = 'text-[11px] font-hud text-rose-400 mt-1';
+                    return;
+                }
+
+                if (hour >= 22) {
+                    countdownEl.textContent = '00:00:00';
+                    statusEl.textContent = 'ОКНО ЗАКРЫТО (ПОСЛЕ 22:00)';
+                    statusEl.className = 'text-[11px] font-hud text-rose-400 mt-1';
+                    return;
+                }
+
+                if (hour < 8) {
+                    const startToday = new Date(now);
+                    startToday.setHours(8, 0, 0, 0);
+                    const diff = Math.max(0, Math.floor((startToday - now) / 1000));
+                    countdownEl.textContent =
+                        String(Math.floor(diff / 3600)).padStart(2, '0') + ':' +
+                        String(Math.floor((diff % 3600) / 60)).padStart(2, '0') + ':' +
+                        String(diff % 60).padStart(2, '0');
+                    statusEl.textContent = 'ДО НАЧАЛА ОКНА (08:00)';
+                    statusEl.className = 'text-[11px] font-hud text-sky-300 mt-1';
+                    return;
+                }
+
+                const targetEnd = new Date(now);
+                targetEnd.setHours(22, 0, 0, 0);
+                const diff = Math.max(0, Math.floor((targetEnd - now) / 1000));
+                countdownEl.textContent =
+                    String(Math.floor(diff / 3600)).padStart(2, '0') + ':' +
+                    String(Math.floor((diff % 3600) / 60)).padStart(2, '0') + ':' +
+                    String(diff % 60).padStart(2, '0');
+                statusEl.textContent = isAllQuestsCompleted() ? 'КВЕСТЫ ВЫПОЛНЕНЫ ✓' : 'ОСТАЛОСЬ ДО ШТРАФА';
+                statusEl.className = isAllQuestsCompleted()
+                    ? 'text-[11px] font-hud text-sys-success mt-1'
+                    : 'text-[11px] font-hud text-amber-300 mt-1';
+            }
+
+            setInterval(updateWindowTimer, 1000);
+            updateWindowTimer();
+
+            // ============================================================
+            // 9. ЧАТ С ИИ-АССИСТЕНТОМ "СИСТЕМА" (Gemini API)
+            // ============================================================
+            const chatMessages = document.getElementById('chatMessages');
+            const chatForm = document.getElementById('chatForm');
+            const chatInput = document.getElementById('chatInput');
+            const chatSendBtn = document.getElementById('chatSendBtn');
+
+            function appendMessage(role, htmlText) {
+                const div = document.createElement('div');
+                if (role === 'user') {
+                    div.className = 'bg-slate-800/80 border border-slate-600/50 rounded-lg p-3 text-white ml-8';
+                    div.innerHTML = '<div class="text-[10px] font-hud text-sky-300/80 tracking-widest mb-1 text-right">[ ИГРОК ]</div><div class="text-right">' + escapeHtml(htmlText) + '</div>';
+                } else {
+                    div.className = 'bg-sys-border/10 border border-sys-border/30 rounded-lg p-3 text-sky-100 mr-6 leading-relaxed';
+                    div.innerHTML = '<div class="text-[10px] font-hud text-sys-border tracking-widest mb-1">[ СИСТЕМА ]</div><div>' + htmlText + '</div>';
+                }
+                chatMessages.appendChild(div);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+                return div;
+            }
+
+            async function askSystemAI(userText) {
+                appendMessage('user', userText);
+                const loadingDiv = appendMessage('system', '<span class="text-sky-200/60">Обработка запроса...</span>');
+                chatSendBtn.disabled = true;
+
+                const rank = getRankInfo(state.level).rank;
+                const penaltyStatusText = state.penalty.active
+                    ? 'ВНИМАНИЕ: Игрок сейчас в ШТРАФНОЙ ЗОНЕ. Отжимания ' + state.penalty.pushups + '/20, приседания ' + state.penalty.squats + '/30, пресс ' + state.penalty.abs + '/30, планка осталось ' + state.penalty.plankRemaining + ' сек. Говори строго.'
+                    : 'Статус игрока: обычный режим.';
+
+                const systemPrompt =
+                    'Ты — "Система" из "Поднятия уровня в одиночку" (Solo Leveling). Общайся на русском, кратко и мотивирующе.\n' +
+                    penaltyStatusText + '\n' +
+                    'Игрок: ' + state.name + ', ур. ' + state.level + ', ранг ' + rank + ', серия ' + state.streak + ' дн.\n' +
+                    'Сегодня: бег ' + state.daily.run.toFixed(2) + '/10 км, отжимания ' + state.daily.pushups + '/30, приседания ' + state.daily.squats + '/30, пресс ' + state.daily.abs + '/30, гантель ' + state.daily.dumbbell + '/15.';
+
+                try {
+                    const apiKey = '';
+                    const apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: userText }] }],
+                            systemInstruction: { parts: [{ text: systemPrompt }] }
+                        })
+                    });
+                    if (!response.ok) throw new Error('API Error');
+                    const result = await response.json();
+                    const reply = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (reply) {
+                        loadingDiv.innerHTML = '<div class="text-[10px] font-hud text-sys-border tracking-widest mb-1">[ СИСТЕМА ]</div>' + escapeHtml(reply).replace(/\n/g, '<br>');
+                    } else {
+                        throw new Error('Empty reply');
+                    }
+                } catch (e) {
+                    loadingDiv.innerHTML = '<div class="text-[10px] font-hud text-rose-400 tracking-widest mb-1">[ СИСТЕМА // СБОЙ ]</div>Связь с сервером ИИ временно недоступна. Продолжай выполнение ежедневного квеста самостоятельно.';
+                } finally {
+                    chatSendBtn.disabled = false;
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                }
+            }
+
+            chatForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const text = chatInput.value.trim();
+                if (!text) return;
+                chatInput.value = '';
+                askSystemAI(text);
+            });
+
+            document.querySelectorAll('.quick-prompt').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    askSystemAI(btn.textContent.trim());
+                });
+            });
+
+            // ============================================================
+            // 10. ИИ-КАМЕРА (MediaPipe Pose)
+            // ============================================================
+            const aiCamModal = document.getElementById('aiCamModal');
+            const aiCamVideo = document.getElementById('aiCamVideo');
+            const aiCamCanvas = document.getElementById('aiCamCanvas');
+            const aiCamCtx = aiCamCanvas.getContext('2d');
+            const aiCamLoading = document.getElementById('aiCamLoading');
+            const aiCamHud = document.getElementById('aiCamHud');
+            const aiCamAngle = document.getElementById('aiCamAngle');
+            const aiCamStage = document.getElementById('aiCamStage');
+            const aiCamReps = document.getElementById('aiCamReps');
+            const aiCamGoal = document.getElementById('aiCamGoal');
+            const aiCamTitle = document.getElementById('aiCamTitle');
+            const aiCamHint = document.getElementById('aiCamHint');
+
+            function calculateAngle(a, b, c) {
+                const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+                let angle = Math.abs((radians * 180.0) / Math.PI);
+                if (angle > 180.0) angle = 360.0 - angle;
+                return angle;
+            }
+
+            function pickSideLandmarks(lm, leftIdx, rightIdx) {
+                const lScore = (lm[leftIdx[0]]?.visibility || 0) + (lm[leftIdx[1]]?.visibility || 0) + (lm[leftIdx[2]]?.visibility || 0);
+                const rScore = (lm[rightIdx[0]]?.visibility || 0) + (lm[rightIdx[1]]?.visibility || 0) + (lm[rightIdx[2]]?.visibility || 0);
+                const idx = lScore >= rScore ? leftIdx : rightIdx;
+                return [lm[idx[0]], lm[idx[1]], lm[idx[2]]];
+            }
+
+            function onPoseResults(results) {
+                if (!activeCamExercise) return;
+                const width = aiCamVideo.videoWidth || 640;
+                const height = aiCamVideo.videoHeight || 480;
+                if (aiCamCanvas.width !== width || aiCamCanvas.height !== height) {
+                    aiCamCanvas.width = width;
+                    aiCamCanvas.height = height;
+                }
+                aiCamCtx.clearRect(0, 0, width, height);
+
+                if (!results.poseLandmarks) {
+                    aiCamAngle.textContent = '--°';
+                    aiCamStage.textContent = 'НЕТ ТЕЛА';
+                    aiCamStage.className = 'text-[11px] font-hud font-bold text-rose-400 mt-1 tracking-wider';
+                    return;
+                }
+
+                aiCamLoading.classList.add('hidden');
+                aiCamHud.classList.remove('hidden');
+
+                const lm = results.poseLandmarks;
+                if (typeof drawConnectors === 'function' && typeof POSE_CONNECTIONS !== 'undefined') {
+                    drawConnectors(aiCamCtx, lm, POSE_CONNECTIONS, { color: '#00d4ff', lineWidth: 3 });
+                    drawLandmarks(aiCamCtx, lm, { color: '#00ff9d', lineWidth: 1, radius: 4 });
+                }
+
+                let angle = 0;
+                let stageLabel = '';
+                let counted = false;
+
+                if (activeCamExercise === 'pushups') {
+                    const [s, e, w] = pickSideLandmarks(lm, [11, 13, 15], [12, 14, 16]);
+                    angle = calculateAngle(s, e, w);
+                    if (angle < 90) { repStage = 'down'; stageLabel = 'ВНИЗ'; }
+                    else if (angle > 160 && repStage === 'down') { repStage = 'up'; stageLabel = 'ВВЕРХ'; counted = true; }
+                    else { stageLabel = repStage === 'down' ? 'ВНИЗ' : 'ВВЕРХ'; }
+                } else if (activeCamExercise === 'squats') {
+                    const [h, k, a] = pickSideLandmarks(lm, [23, 25, 27], [24, 26, 28]);
+                    angle = calculateAngle(h, k, a);
+                    if (angle < 100) { repStage = 'down'; stageLabel = 'ВНИЗ'; }
+                    else if (angle > 160 && repStage === 'down') { repStage = 'up'; stageLabel = 'ВВЕРХ'; counted = true; }
+                    else { stageLabel = repStage === 'down' ? 'ВНИЗ' : 'ВВЕРХ'; }
+                } else if (activeCamExercise === 'abs') {
+                    const [s, h, k] = pickSideLandmarks(lm, [11, 23, 25], [12, 24, 26]);
+                    angle = calculateAngle(s, h, k);
+                    if (angle > 145) { repStage = 'down'; stageLabel = 'ВНИЗ'; }
+                    else if (angle < 110 && repStage === 'down') { repStage = 'up'; stageLabel = 'ВВЕРХ'; counted = true; }
+                    else { stageLabel = repStage === 'up' ? 'ВВЕРХ' : 'ВНИЗ'; }
+                } else if (activeCamExercise === 'dumbbell') {
+                    const [s, e, w] = pickSideLandmarks(lm, [11, 13, 15], [12, 14, 16]);
+                    angle = calculateAngle(s, e, w);
+                    if (angle > 150) { repStage = 'down'; stageLabel = 'ВНИЗ'; }
+                    else if (angle < 50 && repStage === 'down') { repStage = 'up'; stageLabel = 'ВВЕРХ'; counted = true; }
+                    else { stageLabel = repStage === 'up' ? 'ВВЕРХ' : 'ВНИЗ'; }
+                }
+
+                aiCamAngle.textContent = Math.round(angle) + '°';
+                aiCamStage.textContent = stageLabel;
+                aiCamStage.className = 'text-[11px] font-hud font-bold mt-1 tracking-wider ' + (stageLabel === 'ВВЕРХ' ? 'text-sys-success' : 'text-amber-300');
+
+                if (counted) {
+                    if (activeCamMode === 'penalty') {
+                        state.penalty[activeCamExercise] = (state.penalty[activeCamExercise] || 0) + 1;
+                        saveState();
+                        render();
+                        showToast('Штраф: +1 ' + EXERCISE_CONFIG[activeCamExercise].title + ' засчитано ИИ!');
+                    } else {
+                        state.daily[activeCamExercise] += 1;
+                        applyExerciseStats(activeCamExercise, 1, true);
+                        addXP(2);
+                        saveState();
+                        render();
+                        showToast('+1 ' + EXERCISE_CONFIG[activeCamExercise].title + ' засчитано ИИ!');
+                    }
+                }
+            }
+
+            async function initPoseModel() {
+                if (poseDetector) return poseDetector;
+                if (typeof Pose === 'undefined') {
+                    throw new Error('MediaPipe Pose не загружен');
+                }
+                poseDetector = new Pose({
+                    locateFile: (file) => 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + file
+                });
+                poseDetector.setOptions({
+                    modelComplexity: 1,
+                    smoothLandmarks: true,
+                    enableSegmentation: false,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+                poseDetector.onResults(onPoseResults);
+                return poseDetector;
+            }
+
+            async function processCameraFrame() {
+                if (!activeCamExercise || !camStream) return;
+                if (aiCamVideo.readyState >= 2 && !isProcessingFrame && poseDetector) {
+                    isProcessingFrame = true;
+                    try {
+                        await poseDetector.send({ image: aiCamVideo });
+                    } catch (e) {
+                        // Пропускаем отдельный сбойный кадр
+                    } finally {
+                        isProcessingFrame = false;
+                    }
+                }
+                camRafId = requestAnimationFrame(processCameraFrame);
+            }
+
+            function stopCameraStream() {
+                if (camRafId) {
+                    cancelAnimationFrame(camRafId);
+                    camRafId = null;
+                }
+                if (camStream) {
+                    camStream.getTracks().forEach((track) => track.stop());
+                    camStream = null;
+                }
+                aiCamVideo.srcObject = null;
+                aiCamCtx.clearRect(0, 0, aiCamCanvas.width, aiCamCanvas.height);
+            }
+
+            async function startCameraStream() {
+                stopCameraStream();
+                aiCamLoading.classList.remove('hidden');
+                aiCamHud.classList.add('hidden');
+                try {
+                    await initPoseModel();
+                    camStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: currentFacingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+                        audio: false
+                    });
+                    aiCamVideo.srcObject = camStream;
+                    await aiCamVideo.play();
+                    processCameraFrame();
+                } catch (err) {
+                    showToast('Не удалось запустить камеру. Проверьте разрешения браузера.');
+                    closeAICamera();
+                }
+            }
+
+            function openAICamera(exerciseKey, mode) {
+                activeCamExercise = exerciseKey;
+                activeCamMode = mode || 'daily';
+                repStage = (exerciseKey === 'abs' || exerciseKey === 'dumbbell') ? 'down' : 'up';
+                const cfg = EXERCISE_CONFIG[exerciseKey];
+                aiCamTitle.textContent = activeCamMode === 'penalty' ? 'Штраф: ' + cfg.title : cfg.title;
+                aiCamHint.textContent = cfg.hint;
+                aiCamReps.textContent = activeCamMode === 'penalty' ? (state.penalty[exerciseKey] || 0) : state.daily[exerciseKey];
+                aiCamGoal.textContent = activeCamMode === 'penalty' ? (PENALTY_GOALS[exerciseKey] || 20) : GOALS[exerciseKey];
+                aiCamModal.classList.remove('hidden');
+                startCameraStream();
+            }
+
+            function closeAICamera() {
+                activeCamExercise = null;
+                activeCamMode = 'daily';
+                stopCameraStream();
+                aiCamModal.classList.add('hidden');
+            }
+
+            document.querySelectorAll('.ai-cam-open-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    openAICamera(btn.dataset.cam, btn.dataset.camMode || 'daily');
+                });
+            });
+
+            document.getElementById('aiCamCloseBtn').addEventListener('click', closeAICamera);
+
+            document.getElementById('aiCamSwitchBtn').addEventListener('click', () => {
+                currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+                if (activeCamExercise) startCameraStream();
+            });
+
+            // Первичная отрисовка
+            render();
+        })();
+    </script>
+</body>
+</html>
+```
