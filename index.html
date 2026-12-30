@@ -1,0 +1,1732 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Система — Поднятие уровня в одиночку</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Orbitron for HUD numbers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- MediaPipe Pose (AI Camera) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-main: #050816;
+            --bg-card: #0b1120;
+            --accent-cyan: #38bdf8;
+            --accent-purple: #a855f7;
+            --accent-danger: #f43f5e;
+        }
+
+        html, body {
+            background-color: var(--bg-main);
+            color: #e2e8f0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-hud {
+            font-family: 'Orbitron', 'Inter', sans-serif;
+        }
+
+        .sys-card {
+            background: linear-gradient(160deg, rgba(11, 17, 32, 0.96) 0%, rgba(15, 23, 42, 0.92) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }
+
+        body.penalty-active {
+            background: radial-gradient(circle at top, #2a0812 0%, #050816 55%);
+        }
+
+        body.penalty-active .sys-card {
+            border-color: rgba(244, 63, 94, 0.35);
+            box-shadow: 0 0 24px rgba(244, 63, 94, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }
+
+        .progress-fill {
+            transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .sys-locked-section {
+            position: relative;
+        }
+
+        .sys-lock-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            background: rgba(15, 5, 10, 0.84);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(244, 63, 94, 0.55);
+            pointer-events: none;
+        }
+
+        body.penalty-active .sys-locked-section .sys-lock-overlay {
+            display: flex;
+            pointer-events: auto;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #050816; }
+        ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 999px; }
+
+        .btn-neon {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.2));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+        .btn-neon:active { transform: scale(0.96); }
+        .btn-neon:hover { box-shadow: 0 0 14px rgba(56, 189, 248, 0.35); }
+    </style>
+</head>
+<body class="min-h-screen antialiased pb-12">
+
+    <!-- Main Container -->
+    <div class="w-full max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+        <!-- TOP HEADER / WINDOW TIMER -->
+        <header class="sys-card rounded-xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <div class="text-[10px] font-hud tracking-[0.25em] text-sky-400 uppercase">СИСТЕМА • СТАТУС ОХОТНИКА</div>
+                <div class="text-xs text-slate-300 mt-0.5">
+                    Окно квеста: <span class="text-white font-semibold">08:00–22:00</span> (14 ч)
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="text-right">
+                    <div id="windowTimerLabel" class="text-[10px] font-hud tracking-widest text-slate-400 uppercase">ДО ДЕДЛАЙНА</div>
+                    <div id="windowTimer" class="font-hud text-sm sm:text-base font-bold text-sky-300">--:--:--</div>
+                </div>
+                <button type="button" data-action="trigger-penalty-test"
+                        class="px-2.5 py-1.5 rounded-lg text-[10px] font-hud font-bold tracking-wider uppercase bg-rose-500/15 text-rose-300 border border-rose-500/40 hover:bg-rose-500/25 active:scale-95 transition cursor-pointer">
+                    ⚠ Тест штрафа
+                </button>
+            </div>
+        </header>
+
+        <!-- PENALTY ZONE BANNER & QUEST (VISIBLE ONLY WHEN PENALTY ACTIVE) -->
+        <section id="penaltyCard" class="hidden rounded-xl p-4 sm:p-5 bg-gradient-to-br from-rose-950/90 via-[#1a050c] to-slate-950 border-2 border-rose-500 shadow-[0_0_32px_rgba(244,63,94,0.35)] space-y-4">
+            <div class="flex items-start justify-between gap-2 border-b border-rose-500/40 pb-3">
+                <div>
+                    <div class="text-[10px] font-hud font-bold tracking-[0.28em] text-rose-400 uppercase animate-pulse">⚠ ШТРАФНАЯ ЗОНА АКТИВНА</div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-white mt-0.5">СИСТЕМА ЗАБЛОКИРОВАНА</h2>
+                    <p class="text-xs text-rose-100/85 mt-1">Вы не выполнили ежедневное задание вовремя. Серия сброшена. Выполните Штрафной квест для разблокировки.</p>
+                </div>
+            </div>
+
+            <div class="space-y-2.5" id="penaltyExercises">
+                <!-- Push-ups +20 -->
+                <div class="p-3 rounded-lg bg-black/40 border border-rose-500/30">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-sm font-semibold text-white">Отжимания (штраф)</span>
+                        <span class="font-hud text-xs text-rose-300"><span id="penVal-pushups">0</span> / 20</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mb-2">
+                        <div id="penBar-pushups" class="h-full bg-rose-500 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="pen-add" data-ex="pushups" data-amt="1" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+1</button>
+                        <button type="button" data-action="pen-add" data-ex="pushups" data-amt="5" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+5</button>
+                        <button type="button" data-action="open-camera" data-ex="pushups" data-mode="penalty" class="ml-auto px-2.5 py-1 rounded bg-purple-500/25 text-purple-200 border border-purple-400/50 text-xs font-semibold cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Squats +30 -->
+                <div class="p-3 rounded-lg bg-black/40 border border-rose-500/30">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-sm font-semibold text-white">Приседания (штраф)</span>
+                        <span class="font-hud text-xs text-rose-300"><span id="penVal-squats">0</span> / 30</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mb-2">
+                        <div id="penBar-squats" class="h-full bg-rose-500 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="pen-add" data-ex="squats" data-amt="1" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+1</button>
+                        <button type="button" data-action="pen-add" data-ex="squats" data-amt="5" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+5</button>
+                        <button type="button" data-action="pen-add" data-ex="squats" data-amt="10" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+10</button>
+                        <button type="button" data-action="open-camera" data-ex="squats" data-mode="penalty" class="ml-auto px-2.5 py-1 rounded bg-purple-500/25 text-purple-200 border border-purple-400/50 text-xs font-semibold cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Abs +30 -->
+                <div class="p-3 rounded-lg bg-black/40 border border-rose-500/30">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-sm font-semibold text-white">Пресс (штраф)</span>
+                        <span class="font-hud text-xs text-rose-300"><span id="penVal-abs">0</span> / 30</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mb-2">
+                        <div id="penBar-abs" class="h-full bg-rose-500 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="pen-add" data-ex="abs" data-amt="1" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+1</button>
+                        <button type="button" data-action="pen-add" data-ex="abs" data-amt="5" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+5</button>
+                        <button type="button" data-action="pen-add" data-ex="abs" data-amt="10" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">+10</button>
+                        <button type="button" data-action="open-camera" data-ex="abs" data-mode="penalty" class="ml-auto px-2.5 py-1 rounded bg-purple-500/25 text-purple-200 border border-purple-400/50 text-xs font-semibold cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Plank 2:00 Timer -->
+                <div class="p-3 rounded-lg bg-black/40 border border-rose-500/30 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-semibold text-white">Планка 2:00</div>
+                        <div id="plankStatus" class="text-[11px] text-rose-200/80">Не начато</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="plankTimerDisplay" class="font-hud text-lg font-bold text-rose-300">02:00</span>
+                        <button type="button" id="plankToggleBtn" data-action="plank-toggle"
+                                class="px-3 py-1.5 rounded-lg bg-rose-500/25 border border-rose-400 text-rose-100 text-xs font-bold cursor-pointer">
+                            Старт
+                        </button>
+                        <button type="button" data-action="plank-reset"
+                                class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-300 text-xs cursor-pointer">
+                            ↺
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" id="clearPenaltyBtn" data-action="clear-penalty" disabled
+                        class="flex-1 py-2.5 px-4 rounded-xl font-hud text-xs font-bold tracking-wider uppercase bg-rose-600/40 text-rose-100 border border-rose-400/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition">
+                    Снять штраф и выйти
+                </button>
+                <button type="button" data-action="emergency-unlock"
+                        class="py-2.5 px-3 rounded-xl text-[11px] font-semibold bg-slate-900/90 text-slate-300 border border-slate-600 hover:border-slate-400 cursor-pointer">
+                    Аварийный сброс
+                </button>
+            </div>
+        </section>
+
+        <!-- 1. PLAYER STATUS PANEL -->
+        <section class="sys-card rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-sky-400/20 pb-3">
+                <div class="flex-1 min-w-[180px]">
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-purple-400 uppercase mb-1">ОХОТНИК</div>
+                    <input id="playerNameInput" type="text" value="Охотник"
+                           class="w-full max-w-[240px] bg-slate-900/80 border border-sky-400/30 rounded-lg px-2.5 py-1.5 text-base font-bold text-white focus:outline-none focus:border-sky-400"
+                           aria-label="Имя охотника">
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="text-center px-3 py-1.5 rounded-lg bg-slate-900/80 border border-purple-400/40">
+                        <div class="text-[9px] font-hud text-purple-300 uppercase">РАНГ</div>
+                        <div id="playerRank" class="font-hud text-xl font-extrabold text-purple-400">E</div>
+                    </div>
+                    <div class="text-center px-3 py-1.5 rounded-lg bg-slate-900/80 border border-sky-400/40">
+                        <div class="text-[9px] font-hud text-sky-300 uppercase">УРОВЕНЬ</div>
+                        <div id="playerLevel" class="font-hud text-xl font-extrabold text-sky-300">1</div>
+                    </div>
+                    <div class="text-center px-3 py-1.5 rounded-lg bg-slate-900/80 border border-amber-400/40">
+                        <div class="text-[9px] font-hud text-amber-300 uppercase">СЕРИЯ</div>
+                        <div class="font-hud text-xl font-extrabold text-amber-300"><span id="playerStreak">0</span><span class="text-xs ml-0.5">дн</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Overall XP Bar -->
+            <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-hud tracking-wider text-sky-300">ОПЫТ (XP)</span>
+                    <span id="playerXpText" class="font-hud text-slate-200">0 / 100</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-sky-400/25">
+                    <div id="playerXpBar" class="h-full bg-gradient-to-r from-sky-400 via-indigo-400 to-purple-500 progress-fill" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- 4 Stats Grid -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <!-- STR -->
+                <div class="p-2.5 rounded-lg bg-slate-900/70 border border-sky-400/20">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-rose-300">СИЛА (STR)</span>
+                        <span class="font-hud text-white font-bold" id="statLvl-str">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mb-1">
+                        <div id="statBar-str" class="h-full bg-gradient-to-r from-rose-500 to-orange-400 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 flex justify-between">
+                        <span>Отжимания, гантели</span>
+                        <span id="statXp-str" class="font-hud text-slate-300">0/100</span>
+                    </div>
+                </div>
+
+                <!-- END -->
+                <div class="p-2.5 rounded-lg bg-slate-900/70 border border-sky-400/20">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-emerald-300">ВЫНОСЛ. (END)</span>
+                        <span class="font-hud text-white font-bold" id="statLvl-end">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mb-1">
+                        <div id="statBar-end" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 flex justify-between">
+                        <span>Бег GPS, пресс</span>
+                        <span id="statXp-end" class="font-hud text-slate-300">0/100</span>
+                    </div>
+                </div>
+
+                <!-- AGI -->
+                <div class="p-2.5 rounded-lg bg-slate-900/70 border border-sky-400/20">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-sky-300">ЛОВКОСТЬ (AGI)</span>
+                        <span class="font-hud text-white font-bold" id="statLvl-agi">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mb-1">
+                        <div id="statBar-agi" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 flex justify-between">
+                        <span>Приседания, бег</span>
+                        <span id="statXp-agi" class="font-hud text-slate-300">0/100</span>
+                    </div>
+                </div>
+
+                <!-- INT -->
+                <div class="p-2.5 rounded-lg bg-slate-900/70 border border-sky-400/20">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-purple-300">ИНТЕЛЛ. (INT)</span>
+                        <span class="font-hud text-white font-bold" id="statLvl-int">10</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mb-1">
+                        <div id="statBar-int" class="h-full bg-gradient-to-r from-purple-500 to-fuchsia-400 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 flex justify-between">
+                        <span>Учёба, намаз, тест</span>
+                        <span id="statXp-int" class="font-hud text-slate-300">0/100</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- JSON Backup Controls -->
+            <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" data-action="export-json"
+                        class="flex-1 min-w-[140px] py-2 px-3 rounded-lg text-xs font-semibold btn-neon text-sky-200 cursor-pointer">
+                    ⬇ Экспорт JSON
+                </button>
+                <button type="button" data-action="import-json-trigger"
+                        class="flex-1 min-w-[140px] py-2 px-3 rounded-lg text-xs font-semibold btn-neon text-purple-200 cursor-pointer">
+                    ⬆ Импорт JSON
+                </button>
+                <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden">
+            </div>
+        </section>
+
+        <!-- 2. DAILY QUESTS (LOCKED IN PENALTY ZONE) -->
+        <section class="sys-card sys-locked-section rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="sys-lock-overlay">
+                <div>
+                    <div class="text-xs font-hud font-bold tracking-[0.25em] text-rose-300 uppercase mb-1">🔒 ЗАБЛОКИРОВАНО</div>
+                    <div class="text-[11px] text-rose-100/85">Завершите Штрафной квест для доступа</div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/20 pb-2.5">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-sky-400 uppercase">ЕЖЕДНЕВНОЕ ЗАДАНИЕ</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">ТРЕНИРОВКА ТЕЛА</h2>
+                </div>
+                <span id="dailySessionsBadge" class="text-[11px] font-hud font-bold px-2.5 py-1 rounded bg-sky-500/15 text-sky-300 border border-sky-400/40">
+                    Сессий: 0 / 3
+                </span>
+            </div>
+
+            <!-- GPS Run 10.0 km -->
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-sky-400/25 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-bold text-white">Бег / ходьба (GPS)</div>
+                        <div id="gpsStatus" class="text-[11px] text-slate-400">GPS не активен</div>
+                    </div>
+                    <div class="font-hud text-sm font-bold text-sky-300">
+                        <span id="runDistText">0.00</span> / 10.0 км
+                    </div>
+                </div>
+                <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-sky-400/20">
+                    <div id="runBarFill" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="gpsStartStopBtn" data-action="gps-toggle"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-200 border border-sky-400/50 cursor-pointer">
+                        📍 Старт GPS
+                    </button>
+                    <button type="button" data-action="run-add" data-amt="0.5"
+                            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-600 cursor-pointer">
+                        +0.5 км
+                    </button>
+                    <button type="button" data-action="run-add" data-amt="1"
+                            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-600 cursor-pointer">
+                        +1.0 км
+                    </button>
+                    <button type="button" data-action="run-reset"
+                            class="ml-auto px-2.5 py-1.5 rounded-lg text-xs text-slate-400 bg-slate-900 border border-slate-700 cursor-pointer">
+                        Сброс
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3x Session Tabs -->
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-action="set-session" data-session="morning" id="sessTab-morning"
+                        class="session-tab py-2 px-2 rounded-lg text-xs font-hud font-bold border transition cursor-pointer">
+                    УТРО <span id="sessDot-morning" class="ml-1 text-[10px]"></span>
+                </button>
+                <button type="button" data-action="set-session" data-session="afternoon" id="sessTab-afternoon"
+                        class="session-tab py-2 px-2 rounded-lg text-xs font-hud font-bold border transition cursor-pointer">
+                    ДЕНЬ <span id="sessDot-afternoon" class="ml-1 text-[10px]"></span>
+                </button>
+                <button type="button" data-action="set-session" data-session="evening" id="sessTab-evening"
+                        class="session-tab py-2 px-2 rounded-lg text-xs font-hud font-bold border transition cursor-pointer">
+                    ВЕЧЕР <span id="sessDot-evening" class="ml-1 text-[10px]"></span>
+                </button>
+            </div>
+
+            <!-- Exercises for Active Session -->
+            <div class="space-y-2.5" id="exercisesContainer">
+                <!-- Push-ups -->
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-sky-400/20 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-white">Отжимания <span class="text-[10px] text-rose-300 font-normal">(+STR)</span></span>
+                        <span class="font-hud text-xs text-sky-300"><span id="exVal-pushups">0</span> / 30</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="exBar-pushups" class="h-full bg-gradient-to-r from-rose-500 to-amber-400 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="ex-add" data-ex="pushups" data-amt="1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+1</button>
+                        <button type="button" data-action="ex-add" data-ex="pushups" data-amt="5" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+5</button>
+                        <button type="button" data-action="ex-add" data-ex="pushups" data-amt="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+10</button>
+                        <button type="button" data-action="ex-reset" data-ex="pushups" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-400 cursor-pointer">↺</button>
+                        <button type="button" data-action="open-camera" data-ex="pushups" data-mode="daily" class="ml-auto px-3 py-1.5 rounded-lg bg-purple-500/20 border border-purple-400/50 text-xs font-semibold text-purple-200 cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Squats -->
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-sky-400/20 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-white">Приседания <span class="text-[10px] text-sky-300 font-normal">(+AGI)</span></span>
+                        <span class="font-hud text-xs text-sky-300"><span id="exVal-squats">0</span> / 30</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="exBar-squats" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="ex-add" data-ex="squats" data-amt="1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+1</button>
+                        <button type="button" data-action="ex-add" data-ex="squats" data-amt="5" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+5</button>
+                        <button type="button" data-action="ex-add" data-ex="squats" data-amt="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+10</button>
+                        <button type="button" data-action="ex-reset" data-ex="squats" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-400 cursor-pointer">↺</button>
+                        <button type="button" data-action="open-camera" data-ex="squats" data-mode="daily" class="ml-auto px-3 py-1.5 rounded-lg bg-purple-500/20 border border-purple-400/50 text-xs font-semibold text-purple-200 cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Abs -->
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-sky-400/20 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-white">Пресс <span class="text-[10px] text-emerald-300 font-normal">(+END)</span></span>
+                        <span class="font-hud text-xs text-sky-300"><span id="exVal-abs">0</span> / 30</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="exBar-abs" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="ex-add" data-ex="abs" data-amt="1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+1</button>
+                        <button type="button" data-action="ex-add" data-ex="abs" data-amt="5" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+5</button>
+                        <button type="button" data-action="ex-add" data-ex="abs" data-amt="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+10</button>
+                        <button type="button" data-action="ex-reset" data-ex="abs" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-400 cursor-pointer">↺</button>
+                        <button type="button" data-action="open-camera" data-ex="abs" data-mode="daily" class="ml-auto px-3 py-1.5 rounded-lg bg-purple-500/20 border border-purple-400/50 text-xs font-semibold text-purple-200 cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+
+                <!-- Dumbbell -->
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-sky-400/20 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-white">Поднятие гантели <span class="text-[10px] text-rose-300 font-normal">(+STR)</span></span>
+                        <span class="font-hud text-xs text-sky-300"><span id="exVal-dumbbell">0</span> / 15</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                        <div id="exBar-dumbbell" class="h-full bg-gradient-to-r from-purple-500 to-rose-400 progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-action="ex-add" data-ex="dumbbell" data-amt="1" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+1</button>
+                        <button type="button" data-action="ex-add" data-ex="dumbbell" data-amt="5" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+5</button>
+                        <button type="button" data-action="ex-add" data-ex="dumbbell" data-amt="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">+10</button>
+                        <button type="button" data-action="ex-reset" data-ex="dumbbell" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-400 cursor-pointer">↺</button>
+                        <button type="button" data-action="open-camera" data-ex="dumbbell" data-mode="daily" class="ml-auto px-3 py-1.5 rounded-lg bg-purple-500/20 border border-purple-400/50 text-xs font-semibold text-purple-200 cursor-pointer">📷 ИИ-камера</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Complete Day Button -->
+            <button type="button" id="completeDayBtn" data-action="complete-day" disabled
+                    class="w-full py-3 rounded-xl font-hud text-xs font-bold tracking-wider uppercase bg-gradient-to-r from-sky-500 to-purple-600 text-white shadow-lg disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition">
+                Завершить день / Забрать награду (+150 XP)
+            </button>
+        </section>
+
+        <!-- 3. 5-КРАТНЫЙ НАМАЗ (SIMPLE CHECKBOXES, NO TIMES) -->
+        <section id="prayerSection" class="sys-card sys-locked-section rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="sys-lock-overlay">
+                <div>
+                    <div class="text-xs font-hud font-bold tracking-[0.25em] text-rose-300 uppercase mb-1">🔒 ЗАБЛОКИРОВАНО</div>
+                    <div class="text-[11px] text-rose-100/85">Завершите Штрафной квест для доступа</div>
+                </div>
+            </div>
+            <div class="flex items-center justify-between border-b border-emerald-400/30 pb-2.5 gap-2">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-emerald-300 uppercase">ДУХОВНАЯ ДИСЦИПЛИНА</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">5-КРАТНЫЙ НАМАЗ</h2>
+                </div>
+                <span id="prayerCountBadge" class="text-[11px] font-hud font-bold tracking-wider px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 shrink-0">
+                    0 / 5
+                </span>
+            </div>
+
+            <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-emerald-400/20">
+                <div id="prayerBarFill" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 progress-fill" style="width: 0%;"></div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" data-action="prayer-toggle" data-prayer="fajr" data-prayer-row="fajr"
+                        class="prayer-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-emerald-400/25 text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Фаджр / Бомдод</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-emerald-300/80">+10 XP • +5 INT</span>
+                </button>
+
+                <button type="button" data-action="prayer-toggle" data-prayer="dhuhr" data-prayer-row="dhuhr"
+                        class="prayer-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-emerald-400/25 text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Зухр / Пешин</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-emerald-300/80">+10 XP • +5 INT</span>
+                </button>
+
+                <button type="button" data-action="prayer-toggle" data-prayer="asr" data-prayer-row="asr"
+                        class="prayer-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-emerald-400/25 text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Аср</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-emerald-300/80">+10 XP • +5 INT</span>
+                </button>
+
+                <button type="button" data-action="prayer-toggle" data-prayer="maghrib" data-prayer-row="maghrib"
+                        class="prayer-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-emerald-400/25 text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Магриб / Шом</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-emerald-300/80">+10 XP • +5 INT</span>
+                </button>
+
+                <button type="button" data-action="prayer-toggle" data-prayer="isha" data-prayer-row="isha"
+                        class="prayer-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-emerald-400/25 text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                        <span class="prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Иша / Хуфтон</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-emerald-300/80">+10 XP • +5 INT</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. КВЕСТ ИНТЕЛЛЕКТА -->
+        <section class="sys-card sys-locked-section rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="sys-lock-overlay">
+                <div>
+                    <div class="text-xs font-hud font-bold tracking-[0.25em] text-rose-300 uppercase mb-1">🔒 ЗАБЛОКИРОВАНО</div>
+                    <div class="text-[11px] text-rose-100/85">Завершите Штрафной квест для доступа</div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between border-b border-purple-400/30 pb-2.5">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-purple-300 uppercase">РАЗВИТИЕ РАЗУМА</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">КВЕСТ ИНТЕЛЛЕКТА</h2>
+                </div>
+                <button type="button" data-action="start-quiz"
+                        class="px-3 py-1.5 rounded-lg text-xs font-hud font-bold bg-purple-500/20 text-purple-200 border border-purple-400/50 cursor-pointer">
+                    🧠 Мини-тест
+                </button>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" data-action="int-toggle" data-task="english"
+                        class="int-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-purple-400/25 text-left transition cursor-pointer" data-int-row="english">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Английский язык (15–20 мин)</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-purple-300">+20 INT</span>
+                </button>
+
+                <button type="button" data-action="int-toggle" data-task="chess"
+                        class="int-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-purple-400/25 text-left transition cursor-pointer" data-int-row="chess">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Шахматы / логика</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-purple-300">+20 INT</span>
+                </button>
+
+                <button type="button" data-action="int-toggle" data-task="project"
+                        class="int-row w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-purple-400/25 text-left transition cursor-pointer" data-int-row="project">
+                    <div class="flex items-center gap-2.5">
+                        <span class="int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent shrink-0">✓</span>
+                        <span class="text-sm text-white font-medium">Код / проект / чтение</span>
+                    </div>
+                    <span class="font-hud text-[10px] font-bold text-purple-300">+25 INT</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 5. SYSTEM AI ASSISTANT CHAT -->
+        <section class="sys-card rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between border-b border-sky-400/20 pb-2">
+                <div>
+                    <div class="text-[10px] font-hud tracking-[0.22em] text-sky-400 uppercase">ИНТЕРФЕЙС СИСТЕМЫ</div>
+                    <h2 class="text-base font-bold text-white tracking-wide">ИИ-АССИСТЕНТ</h2>
+                </div>
+                <span class="text-[10px] font-hud px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">ОНЛАЙН</span>
+            </div>
+
+            <div id="chatMessages" class="max-h-64 overflow-y-auto space-y-2.5 pr-1"></div>
+
+            <form id="chatForm" class="flex gap-2">
+                <input id="chatInput" type="text" placeholder="Спроси Систему о прогрессе, плане, квесте..."
+                       class="flex-1 bg-slate-900/90 border border-sky-400/30 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400">
+                <button type="submit"
+                        class="px-4 py-2 rounded-lg font-hud text-xs font-bold bg-sky-500/25 text-sky-200 border border-sky-400/50 hover:bg-sky-500/35 cursor-pointer">
+                    Отпр.
+                </button>
+            </form>
+        </section>
+
+        <!-- 6. ACTIVITY LOG (ЖУРНАЛ ПРОКАЧКИ) -->
+        <section class="sys-card rounded-xl p-4 sm:p-5 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-sky-400/20 pb-2">
+                <h2 class="text-sm font-hud font-bold tracking-wider text-sky-300 uppercase">ЖУРНАЛ ПРОКАЧКИ</h2>
+                <button type="button" data-action="clear-log" class="text-[10px] text-slate-400 hover:text-slate-200 cursor-pointer">Очистить</button>
+            </div>
+            <div id="logFeed" class="max-h-48 overflow-y-auto space-y-1.5 text-xs"></div>
+        </section>
+    </div>
+
+    <!-- TOAST NOTIFICATION (NON-BLOCKING) -->
+    <div id="sysToast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-xs font-semibold text-white shadow-[0_0_24px_rgba(56,189,248,0.3)] opacity-0 pointer-events-none transition-opacity duration-200 max-w-[90vw] text-center"></div>
+
+    <!-- QUIZ MODAL -->
+    <div id="quizModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm pointer-events-none">
+        <div class="pointer-events-auto w-full max-w-md sys-card rounded-2xl p-5 space-y-4 border-purple-400/50">
+            <div class="flex items-center justify-between border-b border-purple-400/20 pb-2">
+                <div class="font-hud text-xs font-bold tracking-widest text-purple-300 uppercase">🧠 МИНИ-ТЕСТ ОТ СИСТЕМЫ</div>
+                <button type="button" data-action="close-quiz" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer">✕</button>
+            </div>
+            <div id="quizQuestion" class="text-sm font-semibold text-white leading-relaxed">Загрузка вопроса...</div>
+            <div id="quizOptions" class="space-y-2"></div>
+            <div id="quizFeedback" class="text-xs hidden p-2.5 rounded-lg"></div>
+        </div>
+    </div>
+
+    <!-- AI CAMERA MODAL (MEDIAPIPE POSE) -->
+    <div id="aiCamModal" class="fixed inset-0 z-50 hidden flex-col bg-black/95 pointer-events-none">
+        <div class="pointer-events-auto flex flex-col w-full h-full">
+            <div class="flex items-center justify-between p-3 bg-slate-950/90 border-b border-sky-400/30">
+                <div>
+                    <div id="camTitle" class="text-sm font-bold text-white">ИИ-камера</div>
+                    <div id="camStatus" class="text-[11px] text-sky-300">Инициализация...</div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" data-action="cam-switch" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white cursor-pointer">🔄 Камера</button>
+                    <button type="button" data-action="close-camera" class="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-xs font-bold text-rose-200 cursor-pointer">Закрыть</button>
+                </div>
+            </div>
+
+            <div class="relative flex-1 bg-black overflow-hidden flex items-center justify-center">
+                <video id="camVideo" class="absolute inset-0 w-full h-full object-cover" playsinline muted></video>
+                <canvas id="camCanvas" class="absolute inset-0 w-full h-full object-cover"></canvas>
+                <div class="relative z-10 mt-auto mb-6 px-5 py-3 rounded-2xl bg-slate-950/80 border border-sky-400/50 backdrop-blur flex items-center gap-6">
+                    <div class="text-center">
+                        <div class="text-[10px] font-hud text-slate-400">ПОВТОРЫ</div>
+                        <div id="camReps" class="font-hud text-3xl font-extrabold text-sky-300">0</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-[10px] font-hud text-slate-400">УГОЛ</div>
+                        <div id="camAngle" class="font-hud text-xl font-bold text-purple-300">--°</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-[10px] font-hud text-slate-400">ФАЗА</div>
+                        <div id="camPhase" class="font-hud text-xs font-bold text-emerald-300">ГОТОВ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const STORAGE_KEY = 'solo_leveling_system_v3';
+            const EXERCISE_TARGETS = { pushups: 30, squats: 30, abs: 30, dumbbell: 15 };
+            const PENALTY_TARGETS = { pushups: 20, squats: 30, abs: 30 };
+            const SESSIONS = ['morning', 'afternoon', 'evening'];
+            const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+            const INT_TASKS = { english: 20, chess: 20, project: 25 };
+
+            const FALLBACK_QUIZ = [
+                {
+                    q: 'Если 3 охотника зачищают подземелье за 3 дня, за сколько дней 6 охотников зачистят 2 таких же подземелья?',
+                    options: ['3 дня', '6 дней', '1.5 дня', '2 дня'],
+                    correct: 0
+                },
+                {
+                    q: 'Выберите правильный перевод фразы: "Consistency beats intensity."',
+                    options: ['Постоянство побеждает интенсивность', 'Скорость важнее силы', 'Отдых важнее тренировки', 'Случайность решает всё'],
+                    correct: 0
+                },
+                {
+                    q: 'Какое число продолжает ряд: 2, 6, 12, 20, 30, ...?',
+                    options: ['36', '40', '42', '48'],
+                    correct: 2
+                },
+                {
+                    q: 'Какая структура данных работает по принципу LIFO (последним пришёл — первым вышел)?',
+                    options: ['Очередь (Queue)', 'Стек (Stack)', 'Хеш-таблица', 'Дерево'],
+                    correct: 1
+                }
+            ];
+
+            let toastTimer = null;
+            let gpsWatchId = null;
+            let lastGpsPos = null;
+            let plankInterval = null;
+            let plankRunning = false;
+
+            // Camera state
+            let camStream = null;
+            let camFacing = 'user';
+            let camPose = null;
+            let camLoopId = null;
+            let camActive = false;
+            let camExercise = 'pushups';
+            let camMode = 'daily';
+            let camStage = 'up';
+            let camSessionReps = 0;
+            let camBusy = false;
+
+            function safeRun(fn) {
+                try {
+                    return fn();
+                } catch (err) {
+                    console.error('[System SafeRun]', err);
+                }
+            }
+
+            function formatLocalDate(d) {
+                return d.getFullYear() + '-' +
+                    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+                    String(d.getDate()).padStart(2, '0');
+            }
+
+            function nowTimeStr() {
+                const d = new Date();
+                return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+            }
+
+            function getDefaultState() {
+                return {
+                    date: formatLocalDate(new Date()),
+                    name: 'Охотник',
+                    level: 1,
+                    xp: 0,
+                    streak: 0,
+                    stats: {
+                        str: { lvl: 10, xp: 0 },
+                        end: { lvl: 10, xp: 0 },
+                        agi: { lvl: 10, xp: 0 },
+                        int: { lvl: 10, xp: 0 }
+                    },
+                    runKm: 0,
+                    activeSession: 'morning',
+                    sessions: {
+                        morning: { pushups: 0, squats: 0, abs: 0, dumbbell: 0 },
+                        afternoon: { pushups: 0, squats: 0, abs: 0, dumbbell: 0 },
+                        evening: { pushups: 0, squats: 0, abs: 0, dumbbell: 0 }
+                    },
+                    prayers: { fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false },
+                    intTasks: { english: false, chess: false, project: false },
+                    dayCompleted: false,
+                    penalty: {
+                        active: false,
+                        pushups: 0,
+                        squats: 0,
+                        abs: 0,
+                        plankRemaining: 120
+                    },
+                    log: [
+                        { time: nowTimeStr(), text: 'Система инициализирована. Добро пожаловать, Охотник.', color: 'text-sky-300' }
+                    ],
+                    chat: [
+                        { role: 'system', text: 'Система готова. Выполняйте 3 сессии тренировок, 10 км, 5-кратный намаз и квест интеллекта до 22:00.' }
+                    ]
+                };
+            }
+
+            function normalizeState(raw) {
+                const def = getDefaultState();
+                if (!raw || typeof raw !== 'object') return def;
+                const s = Object.assign({}, def, raw);
+                s.name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Охотник';
+                s.level = Math.max(1, Number(raw.level) || 1);
+                s.xp = Math.max(0, Number(raw.xp) || 0);
+                s.streak = Math.max(0, Number(raw.streak) || 0);
+                s.runKm = Math.max(0, Number(raw.runKm) || 0);
+                s.activeSession = SESSIONS.includes(raw.activeSession) ? raw.activeSession : 'morning';
+                s.dayCompleted = Boolean(raw.dayCompleted);
+
+                s.stats = {
+                    str: { lvl: Math.max(1, Number(raw.stats?.str?.lvl) || 10), xp: Math.max(0, Number(raw.stats?.str?.xp) || 0) },
+                    end: { lvl: Math.max(1, Number(raw.stats?.end?.lvl) || 10), xp: Math.max(0, Number(raw.stats?.end?.xp) || 0) },
+                    agi: { lvl: Math.max(1, Number(raw.stats?.agi?.lvl) || 10), xp: Math.max(0, Number(raw.stats?.agi?.xp) || 0) },
+                    int: { lvl: Math.max(1, Number(raw.stats?.int?.lvl) || 10), xp: Math.max(0, Number(raw.stats?.int?.xp) || 0) }
+                };
+
+                s.sessions = {};
+                SESSIONS.forEach((sess) => {
+                    s.sessions[sess] = {
+                        pushups: Math.max(0, Number(raw.sessions?.[sess]?.pushups) || 0),
+                        squats: Math.max(0, Number(raw.sessions?.[sess]?.squats) || 0),
+                        abs: Math.max(0, Number(raw.sessions?.[sess]?.abs) || 0),
+                        dumbbell: Math.max(0, Number(raw.sessions?.[sess]?.dumbbell) || 0)
+                    };
+                });
+
+                s.prayers = {};
+                PRAYERS.forEach((p) => { s.prayers[p] = Boolean(raw.prayers?.[p]); });
+
+                s.intTasks = {
+                    english: Boolean(raw.intTasks?.english),
+                    chess: Boolean(raw.intTasks?.chess),
+                    project: Boolean(raw.intTasks?.project)
+                };
+
+                s.penalty = {
+                    active: Boolean(raw.penalty?.active),
+                    pushups: Math.max(0, Number(raw.penalty?.pushups) || 0),
+                    squats: Math.max(0, Number(raw.penalty?.squats) || 0),
+                    abs: Math.max(0, Number(raw.penalty?.abs) || 0),
+                    plankRemaining: Math.max(0, Math.min(120, Number(raw.penalty?.plankRemaining ?? 120)))
+                };
+
+                s.log = Array.isArray(raw.log) ? raw.log.slice(0, 40) : def.log;
+                s.chat = Array.isArray(raw.chat) ? raw.chat.slice(-25) : def.chat;
+                return s;
+            }
+
+            let state = loadState();
+
+            function loadState() {
+                try {
+                    const str = localStorage.getItem(STORAGE_KEY);
+                    if (!str) return getDefaultState();
+                    const parsed = JSON.parse(str);
+                    const norm = normalizeState(parsed);
+                    // Reset daily progress if new calendar day
+                    const today = formatLocalDate(new Date());
+                    if (norm.date !== today) {
+                        norm.date = today;
+                        norm.runKm = 0;
+                        norm.dayCompleted = false;
+                        SESSIONS.forEach((sess) => {
+                            norm.sessions[sess] = { pushups: 0, squats: 0, abs: 0, dumbbell: 0 };
+                        });
+                        PRAYERS.forEach((p) => { norm.prayers[p] = false; });
+                        norm.intTasks = { english: false, chess: false, project: false };
+                    }
+                    return norm;
+                } catch (_err) {
+                    return getDefaultState();
+                }
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                } catch (_err) {
+                    // ignore storage quota errors
+                }
+            }
+
+            function showToast(msg) {
+                const el = document.getElementById('sysToast');
+                if (!el) return;
+                el.textContent = msg;
+                el.classList.remove('opacity-0');
+                el.classList.add('opacity-100');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    el.classList.remove('opacity-100');
+                    el.classList.add('opacity-0');
+                }, 2600);
+            }
+
+            function addLog(text, color = 'text-slate-300') {
+                state.log.unshift({ time: nowTimeStr(), text, color });
+                if (state.log.length > 40) state.log.pop();
+            }
+
+            function xpNeededForLevel(lvl) {
+                return 100 + (lvl - 1) * 40;
+            }
+
+            function getRank(lvl) {
+                if (lvl >= 30) return 'S';
+                if (lvl >= 20) return 'A';
+                if (lvl >= 14) return 'B';
+                if (lvl >= 9) return 'C';
+                if (lvl >= 5) return 'D';
+                return 'E';
+            }
+
+            function grantXp(amount) {
+                state.xp += amount;
+                if (state.xp < 0) state.xp = 0;
+                let req = xpNeededForLevel(state.level);
+                while (state.xp >= req) {
+                    state.xp -= req;
+                    state.level += 1;
+                    addLog('ПОВЫШЕНИЕ УРОВНЯ! Теперь Уровень ' + state.level, 'text-sky-300 font-bold');
+                    showToast('LEVEL UP! Уровень ' + state.level);
+                    req = xpNeededForLevel(state.level);
+                }
+            }
+
+            function grantStatXp(statKey, amount) {
+                const st = state.stats[statKey];
+                if (!st) return;
+                st.xp += amount;
+                if (st.xp < 0) st.xp = 0;
+                while (st.xp >= 100) {
+                    st.xp -= 100;
+                    st.lvl += 1;
+                    const label = statKey.toUpperCase();
+                    addLog(label + ' выросла до ' + st.lvl + '!', 'text-purple-300 font-bold');
+                    showToast(label + ' +1 (теперь ' + st.lvl + ')');
+                }
+            }
+
+            function isSessionComplete(sessKey) {
+                const s = state.sessions[sessKey];
+                if (!s) return false;
+                return s.pushups >= EXERCISE_TARGETS.pushups &&
+                    s.squats >= EXERCISE_TARGETS.squats &&
+                    s.abs >= EXERCISE_TARGETS.abs &&
+                    s.dumbbell >= EXERCISE_TARGETS.dumbbell;
+            }
+
+            function getCompletedSessionsCount() {
+                return SESSIONS.filter(isSessionComplete).length;
+            }
+
+            function isPenaltyComplete() {
+                return state.penalty.pushups >= PENALTY_TARGETS.pushups &&
+                    state.penalty.squats >= PENALTY_TARGETS.squats &&
+                    state.penalty.abs >= PENALTY_TARGETS.abs &&
+                    state.penalty.plankRemaining <= 0;
+            }
+
+            function render() {
+                safeRun(() => {
+                    // Penalty theme
+                    document.body.classList.toggle('penalty-active', state.penalty.active);
+                    document.getElementById('penaltyCard').classList.toggle('hidden', !state.penalty.active);
+
+                    // Player panel
+                    const nameInp = document.getElementById('playerNameInput');
+                    if (document.activeElement !== nameInp) nameInp.value = state.name;
+                    document.getElementById('playerRank').textContent = getRank(state.level);
+                    document.getElementById('playerLevel').textContent = state.level;
+                    document.getElementById('playerStreak').textContent = state.streak;
+
+                    const reqXp = xpNeededForLevel(state.level);
+                    document.getElementById('playerXpText').textContent = Math.floor(state.xp) + ' / ' + reqXp;
+                    document.getElementById('playerXpBar').style.width = Math.min(100, (state.xp / reqXp) * 100) + '%';
+
+                    // Stats
+                    ['str', 'end', 'agi', 'int'].forEach((k) => {
+                        document.getElementById('statLvl-' + k).textContent = state.stats[k].lvl;
+                        document.getElementById('statXp-' + k).textContent = Math.floor(state.stats[k].xp) + '/100';
+                        document.getElementById('statBar-' + k).style.width = Math.min(100, state.stats[k].xp) + '%';
+                    });
+
+                    // Run GPS
+                    document.getElementById('runDistText').textContent = state.runKm.toFixed(2);
+                    document.getElementById('runBarFill').style.width = Math.min(100, (state.runKm / 10) * 100) + '%';
+
+                    // Sessions
+                    const doneSess = getCompletedSessionsCount();
+                    document.getElementById('dailySessionsBadge').textContent = 'Сессий: ' + doneSess + ' / 3';
+                    SESSIONS.forEach((sess) => {
+                        const tab = document.getElementById('sessTab-' + sess);
+                        const dot = document.getElementById('sessDot-' + sess);
+                        const active = state.activeSession === sess;
+                        const complete = isSessionComplete(sess);
+                        tab.className = active
+                            ? 'session-tab py-2 px-2 rounded-lg text-xs font-hud font-bold border bg-sky-500/25 border-sky-400 text-sky-200 transition cursor-pointer'
+                            : 'session-tab py-2 px-2 rounded-lg text-xs font-hud font-bold border bg-slate-900/70 border-slate-700 text-slate-400 transition cursor-pointer';
+                        dot.textContent = complete ? '✓' : '';
+                        dot.className = complete ? 'ml-1 text-[10px] text-emerald-400' : 'ml-1 text-[10px]';
+                    });
+
+                    // Exercises for active session
+                    const cur = state.sessions[state.activeSession];
+                    Object.keys(EXERCISE_TARGETS).forEach((ex) => {
+                        const val = cur[ex] || 0;
+                        const tgt = EXERCISE_TARGETS[ex];
+                        document.getElementById('exVal-' + ex).textContent = val;
+                        document.getElementById('exBar-' + ex).style.width = Math.min(100, (val / tgt) * 100) + '%';
+                    });
+
+                    // Complete day button
+                    const canComplete = !state.penalty.active && !state.dayCompleted && state.runKm >= 10 && doneSess >= 3;
+                    const compBtn = document.getElementById('completeDayBtn');
+                    compBtn.disabled = !canComplete;
+                    compBtn.textContent = state.dayCompleted
+                        ? '✓ День завершён! Награда получена'
+                        : 'Завершить день / Забрать награду (+150 XP)';
+
+                    // 5-кратный намаз
+                    const pDone = PRAYERS.filter((p) => state.prayers[p]).length;
+                    document.getElementById('prayerCountBadge').textContent = pDone + ' / 5';
+                    document.getElementById('prayerBarFill').style.width = (pDone / 5) * 100 + '%';
+                    document.querySelectorAll('.prayer-row').forEach((row) => {
+                        const pKey = row.dataset.prayerRow;
+                        const checked = Boolean(state.prayers[pKey]);
+                        const box = row.querySelector('.prayer-check');
+                        if (checked) {
+                            row.classList.add('bg-emerald-500/15', 'border-emerald-400');
+                            box.className = 'prayer-check w-5 h-5 rounded border border-emerald-400 bg-emerald-500 flex items-center justify-center text-xs text-slate-950 font-bold shrink-0';
+                        } else {
+                            row.classList.remove('bg-emerald-500/15', 'border-emerald-400');
+                            box.className = 'prayer-check w-5 h-5 rounded border border-emerald-400/50 flex items-center justify-center text-xs text-transparent shrink-0';
+                        }
+                    });
+
+                    // Intelligence tasks
+                    document.querySelectorAll('.int-row').forEach((row) => {
+                        const tKey = row.dataset.intRow;
+                        const checked = Boolean(state.intTasks[tKey]);
+                        const box = row.querySelector('.int-check');
+                        if (checked) {
+                            row.classList.add('bg-purple-500/15', 'border-purple-400');
+                            box.className = 'int-check w-5 h-5 rounded border border-purple-400 bg-purple-500 flex items-center justify-center text-xs text-slate-950 font-bold shrink-0';
+                        } else {
+                            row.classList.remove('bg-purple-500/15', 'border-purple-400');
+                            box.className = 'int-check w-5 h-5 rounded border border-purple-400/50 flex items-center justify-center text-xs text-transparent shrink-0';
+                        }
+                    });
+
+                    // Penalty exercises & plank
+                    ['pushups', 'squats', 'abs'].forEach((ex) => {
+                        const val = state.penalty[ex] || 0;
+                        const tgt = PENALTY_TARGETS[ex];
+                        document.getElementById('penVal-' + ex).textContent = val;
+                        document.getElementById('penBar-' + ex).style.width = Math.min(100, (val / tgt) * 100) + '%';
+                    });
+                    const pm = Math.floor(state.penalty.plankRemaining / 60);
+                    const ps = state.penalty.plankRemaining % 60;
+                    document.getElementById('plankTimerDisplay').textContent =
+                        String(pm).padStart(2, '0') + ':' + String(ps).padStart(2, '0');
+                    document.getElementById('plankStatus').textContent =
+                        state.penalty.plankRemaining <= 0 ? 'Выполнено!' : (plankRunning ? 'Идёт отсчёт...' : 'Пауза');
+                    document.getElementById('plankToggleBtn').textContent = plankRunning ? 'Пауза' : 'Старт';
+                    document.getElementById('clearPenaltyBtn').disabled = !isPenaltyComplete();
+
+                    // Log feed
+                    const logEl = document.getElementById('logFeed');
+                    logEl.innerHTML = state.log.map((item) =>
+                        '<div class="flex gap-2 py-1 border-b border-slate-800/70 last:border-0">' +
+                        '<span class="font-hud text-[10px] text-slate-500 shrink-0">[' + item.time + ']</span>' +
+                        '<span class="' + (item.color || 'text-slate-300') + '">' + escapeHtml(item.text) + '</span>' +
+                        '</div>'
+                    ).join('');
+
+                    // Chat
+                    renderChat();
+                });
+            }
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+            }
+
+            function renderChat() {
+                const box = document.getElementById('chatMessages');
+                box.innerHTML = state.chat.map((m) => {
+                    const isUser = m.role === 'user';
+                    return '<div class="flex ' + (isUser ? 'justify-end' : 'justify-start') + '">' +
+                        '<div class="max-w-[88%] rounded-xl px-3 py-2 text-xs leading-relaxed ' +
+                        (isUser
+                            ? 'bg-sky-500/20 border border-sky-400/40 text-white'
+                            : 'bg-slate-900/90 border border-purple-400/30 text-slate-200') + '">' +
+                        (isUser ? '' : '<div class="text-[9px] font-hud text-purple-300 mb-0.5 uppercase">СИСТЕМА</div>') +
+                        escapeHtml(m.text) +
+                        '</div></div>';
+                }).join('');
+                box.scrollTop = box.scrollHeight;
+            }
+
+            function updateWindowTimer() {
+                safeRun(() => {
+                    const now = new Date();
+                    const h = now.getHours();
+                    const el = document.getElementById('windowTimer');
+                    const lbl = document.getElementById('windowTimerLabel');
+
+                    if (state.penalty.active) {
+                        lbl.textContent = 'СТАТУС';
+                        el.textContent = 'ШТРАФ';
+                        el.className = 'font-hud text-sm sm:text-base font-bold text-rose-400 animate-pulse';
+                        return;
+                    }
+
+                    const start = new Date(now); start.setHours(8, 0, 0, 0);
+                    const end = new Date(now); end.setHours(22, 0, 0, 0);
+
+                    if (now < start) {
+                        const diff = Math.max(0, Math.floor((start - now) / 1000));
+                        lbl.textContent = 'ДО НАЧАЛА (08:00)';
+                        el.textContent = formatHMS(diff);
+                        el.className = 'font-hud text-sm sm:text-base font-bold text-amber-300';
+                    } else if (now <= end) {
+                        const diff = Math.max(0, Math.floor((end - now) / 1000));
+                        lbl.textContent = 'ДО ДЕДЛАЙНА';
+                        el.textContent = formatHMS(diff);
+                        el.className = diff < 3600
+                            ? 'font-hud text-sm sm:text-base font-bold text-rose-400'
+                            : 'font-hud text-sm sm:text-base font-bold text-sky-300';
+                    } else {
+                        lbl.textContent = 'ОКНО ЗАКРЫТО';
+                        el.textContent = '00:00:00';
+                        el.className = 'font-hud text-sm sm:text-base font-bold text-rose-400';
+                    }
+                });
+            }
+
+            function formatHMS(sec) {
+                return String(Math.floor(sec / 3600)).padStart(2, '0') + ':' +
+                    String(Math.floor((sec % 3600) / 60)).padStart(2, '0') + ':' +
+                    String(sec % 60).padStart(2, '0');
+            }
+
+            // GPS tracking
+            function haversineKm(lat1, lon1, lat2, lon2) {
+                const R = 6371;
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLon = (lon2 - lon1) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) ** 2 +
+                    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+            function toggleGps() {
+                const btn = document.getElementById('gpsStartStopBtn');
+                const status = document.getElementById('gpsStatus');
+                if (gpsWatchId !== null) {
+                    navigator.geolocation.clearWatch(gpsWatchId);
+                    gpsWatchId = null;
+                    lastGpsPos = null;
+                    btn.textContent = '📍 Старт GPS';
+                    status.textContent = 'GPS остановлен';
+                    showToast('GPS-трекинг остановлен');
+                    return;
+                }
+                if (!navigator.geolocation) {
+                    showToast('Геолокация не поддерживается браузером');
+                    return;
+                }
+                status.textContent = 'Поиск спутников...';
+                btn.textContent = '⏹ Стоп GPS';
+                gpsWatchId = navigator.geolocation.watchPosition(
+                    (pos) => safeRun(() => {
+                        const { latitude, longitude, accuracy } = pos.coords;
+                        status.textContent = 'GPS активен (±' + Math.round(accuracy) + ' м)';
+                        if (lastGpsPos) {
+                            const delta = haversineKm(lastGpsPos.lat, lastGpsPos.lng, latitude, longitude);
+                            if (delta > 0.005 && delta < 0.5) {
+                                state.runKm += delta;
+                                grantStatXp('end', delta * 15);
+                                grantStatXp('agi', delta * 10);
+                                grantXp(delta * 10);
+                                saveState();
+                                render();
+                            }
+                        }
+                        lastGpsPos = { lat: latitude, lng: longitude };
+                    }),
+                    () => {
+                        status.textContent = 'Нет доступа к GPS';
+                        btn.textContent = '📍 Старт GPS';
+                        gpsWatchId = null;
+                        showToast('Разрешите доступ к геолокации');
+                    },
+                    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+                );
+            }
+
+            // Add reps
+            function addExerciseReps(ex, amt, fromCamera = false) {
+                if (!EXERCISE_TARGETS[ex]) return;
+                const cur = state.sessions[state.activeSession];
+                cur[ex] = Math.max(0, (cur[ex] || 0) + amt);
+                const mult = fromCamera ? 1.25 : 1.0;
+                if (ex === 'pushups' || ex === 'dumbbell') grantStatXp('str', amt * 1.5 * mult);
+                if (ex === 'squats') grantStatXp('agi', amt * 1.5 * mult);
+                if (ex === 'abs') grantStatXp('end', amt * 1.5 * mult);
+                grantXp(amt * 0.8 * mult);
+                saveState();
+                render();
+            }
+
+            function addPenaltyReps(ex, amt) {
+                if (!(ex in PENALTY_TARGETS)) return;
+                state.penalty[ex] = Math.min(PENALTY_TARGETS[ex], (state.penalty[ex] || 0) + amt);
+                saveState();
+                render();
+            }
+
+            // Plank timer
+            function togglePlank() {
+                if (plankRunning) {
+                    clearInterval(plankInterval);
+                    plankInterval = null;
+                    plankRunning = false;
+                } else {
+                    if (state.penalty.plankRemaining <= 0) return;
+                    plankRunning = true;
+                    plankInterval = setInterval(() => safeRun(() => {
+                        if (state.penalty.plankRemaining > 0) {
+                            state.penalty.plankRemaining -= 1;
+                            saveState();
+                            render();
+                        } else {
+                            clearInterval(plankInterval);
+                            plankInterval = null;
+                            plankRunning = false;
+                            showToast('Планка 2:00 выполнена!');
+                            render();
+                        }
+                    }), 1000);
+                }
+                render();
+            }
+
+            // Trigger Penalty
+            function triggerPenalty() {
+                state.penalty = {
+                    active: true,
+                    pushups: 0,
+                    squats: 0,
+                    abs: 0,
+                    plankRemaining: 120
+                };
+                state.streak = 0;
+                state.xp = Math.max(0, state.xp - 100);
+                addLog('ПЕРЕХОД В ШТРАФНУЮ ЗОНУ! Серия сброшена, -100 XP.', 'text-rose-400 font-bold');
+                showToast('Вы перемещены в Штрафную зону!');
+                saveState();
+                render();
+                updateWindowTimer();
+            }
+
+            // Offline System AI fallback
+            function offlineAiReply(prompt) {
+                const p = prompt.toLowerCase();
+                const prayersDone = PRAYERS.filter((k) => state.prayers[k]).length;
+                const sessDone = getCompletedSessionsCount();
+                if (state.penalty.active) {
+                    return 'Охотник, доступ заблокирован. Сначала закройте Штрафной квест: Отжимания ' +
+                        state.penalty.pushups + '/20, Приседания ' + state.penalty.squats + '/30, Пресс ' +
+                        state.penalty.abs + '/30, Планка ' + state.penalty.plankRemaining + ' сек.';
+                }
+                if (p.includes('план') || p.includes('что делать')) {
+                    return 'План на сегодня: 1) Бег: ' + state.runKm.toFixed(1) + '/10 км. 2) Сессий упражнений: ' +
+                        sessDone + '/3. 3) Намаз: ' + prayersDone + '/5. Закрывай постепенно до 22:00.';
+                }
+                if (p.includes('намаз')) {
+                    return 'Духовная дисциплина: отмечено ' + prayersDone + ' из 5 намазов. Каждый даёт +10 XP и +5 INT.';
+                }
+                if (p.includes('стат') || p.includes('прогресс') || p.includes('уровень')) {
+                    return 'Уровень ' + state.level + ' (Ранг ' + getRank(state.level) + '). STR ' + state.stats.str.lvl +
+                        ', END ' + state.stats.end.lvl + ', AGI ' + state.stats.agi.lvl + ', INT ' + state.stats.int.lvl + '. Серия: ' + state.streak + ' дн.';
+                }
+                return 'Система приняла запрос. Сейчас Уровень ' + state.level + ', выполнено ' + sessDone + '/3 сессий, бег ' +
+                    state.runKm.toFixed(1) + '/10 км, намаз ' + prayersDone + '/5. Держи дисциплину до 22:00.';
+            }
+
+            async function sendChatMessage(text) {
+                const clean = text.trim();
+                if (!clean) return;
+                state.chat.push({ role: 'user', text: clean });
+                saveState();
+                renderChat();
+
+                const apiKey = '';
+                if (!apiKey) {
+                    state.chat.push({ role: 'system', text: offlineAiReply(clean) });
+                    saveState();
+                    renderChat();
+                    return;
+                }
+
+                try {
+                    const sysPrompt = 'Ты — Система из "Поднятия уровня в одиночку". Отвечай кратко, строго, на русском. Статус игрока: Уровень ' +
+                        state.level + ', Ранг ' + getRank(state.level) + ', штраф=' + state.penalty.active +
+                        ', бег=' + state.runKm.toFixed(1) + '/10 км, сессий=' + getCompletedSessionsCount() + '/3.';
+                    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: clean }] }],
+                            systemInstruction: { parts: [{ text: sysPrompt }] }
+                        })
+                    });
+                    const data = await res.json();
+                    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || offlineAiReply(clean);
+                    state.chat.push({ role: 'system', text: reply });
+                } catch (_err) {
+                    state.chat.push({ role: 'system', text: offlineAiReply(clean) });
+                }
+                saveState();
+                renderChat();
+            }
+
+            // Quiz modal
+            let currentQuiz = null;
+            function openQuiz() {
+                currentQuiz = FALLBACK_QUIZ[Math.floor(Math.random() * FALLBACK_QUIZ.length)];
+                const modal = document.getElementById('quizModal');
+                document.getElementById('quizQuestion').textContent = currentQuiz.q;
+                const optsEl = document.getElementById('quizOptions');
+                const fbEl = document.getElementById('quizFeedback');
+                fbEl.classList.add('hidden');
+                optsEl.innerHTML = currentQuiz.options.map((opt, idx) =>
+                    '<button type="button" data-action="quiz-answer" data-idx="' + idx + '" ' +
+                    'class="w-full text-left p-2.5 rounded-lg bg-slate-900 border border-purple-400/30 text-sm text-white hover:bg-purple-500/20 cursor-pointer">' +
+                    escapeHtml(opt) + '</button>'
+                ).join('');
+                modal.classList.remove('hidden', 'pointer-events-none');
+                modal.classList.add('flex');
+            }
+
+            function closeQuiz() {
+                const modal = document.getElementById('quizModal');
+                modal.classList.add('hidden', 'pointer-events-none');
+                modal.classList.remove('flex');
+            }
+
+            // Export / Import JSON
+            function exportJson() {
+                const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'solo-leveling-backup-' + formatLocalDate(new Date()) + '.json';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                addLog('Экспортирован бэкап JSON.', 'text-sky-300');
+                saveState();
+                render();
+                showToast('Бэкап JSON сохранён!');
+            }
+
+            // ============================================================
+            // AI CAMERA (MEDIAPIPE POSE)
+            // ============================================================
+            function calcAngle(a, b, c) {
+                const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+                let angle = Math.abs((radians * 180.0) / Math.PI);
+                if (angle > 180) angle = 360 - angle;
+                return angle;
+            }
+
+            async function startCamera(ex, mode) {
+                camExercise = ex;
+                camMode = mode;
+                camStage = 'up';
+                camSessionReps = 0;
+                const names = { pushups: 'Отжимания', squats: 'Приседания', abs: 'Пресс', dumbbell: 'Поднятие гантели' };
+                document.getElementById('camTitle').textContent = 'ИИ-камера: ' + (names[ex] || ex);
+                document.getElementById('camReps').textContent = '0';
+                document.getElementById('camAngle').textContent = '--°';
+                document.getElementById('camPhase').textContent = 'ЗАГРУЗКА';
+
+                const modal = document.getElementById('aiCamModal');
+                modal.classList.remove('hidden', 'pointer-events-none');
+                modal.classList.add('flex');
+                camActive = true;
+
+                try {
+                    if (camStream) {
+                        camStream.getTracks().forEach((t) => t.stop());
+                    }
+                    camStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: camFacing, width: { ideal: 640 }, height: { ideal: 480 } },
+                        audio: false
+                    });
+                    const video = document.getElementById('camVideo');
+                    video.srcObject = camStream;
+                    await video.play();
+                    document.getElementById('camStatus').textContent = 'Камера активна — встаньте в профиль';
+
+                    if (!camPose && typeof Pose !== 'undefined') {
+                        camPose = new Pose({
+                            locateFile: (file) => 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/' + file
+                        });
+                        camPose.setOptions({
+                            modelComplexity: 1,
+                            smoothLandmarks: true,
+                            minDetectionConfidence: 0.5,
+                            minTrackingConfidence: 0.5
+                        });
+                        camPose.onResults(onPoseResults);
+                    }
+
+                    const loop = async () => {
+                        if (!camActive) return;
+                        if (camPose && !camBusy && video.readyState >= 2) {
+                            camBusy = true;
+                            try {
+                                await camPose.send({ image: video });
+                            } catch (_e) { }
+                            camBusy = false;
+                        }
+                        camLoopId = requestAnimationFrame(loop);
+                    };
+                    loop();
+                } catch (_err) {
+                    document.getElementById('camStatus').textContent = 'Нет доступа к камере';
+                    showToast('Не удалось открыть камеру');
+                }
+            }
+
+            function stopCamera() {
+                camActive = false;
+                if (camLoopId) {
+                    cancelAnimationFrame(camLoopId);
+                    camLoopId = null;
+                }
+                if (camStream) {
+                    camStream.getTracks().forEach((t) => t.stop());
+                    camStream = null;
+                }
+                const modal = document.getElementById('aiCamModal');
+                modal.classList.add('hidden', 'pointer-events-none');
+                modal.classList.remove('flex');
+            }
+
+            function onPoseResults(results) {
+                safeRun(() => {
+                    const canvas = document.getElementById('camCanvas');
+                    const video = document.getElementById('camVideo');
+                    if (!canvas || !video) return;
+                    canvas.width = video.videoWidth || 640;
+                    canvas.height = video.videoHeight || 480;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                    const lm = results.poseLandmarks;
+                    if (!lm) return;
+
+                    let angle = 180;
+                    let downThresh = 95;
+                    let upThresh = 155;
+
+                    if (camExercise === 'pushups') {
+                        angle = calcAngle(lm[11], lm[13], lm[15]);
+                        downThresh = 90; upThresh = 155;
+                    } else if (camExercise === 'squats') {
+                        angle = calcAngle(lm[23], lm[25], lm[27]);
+                        downThresh = 100; upThresh = 155;
+                    } else if (camExercise === 'abs') {
+                        angle = calcAngle(lm[11], lm[23], lm[25]);
+                        downThresh = 110; upThresh = 145;
+                    } else if (camExercise === 'dumbbell') {
+                        angle = calcAngle(lm[11], lm[13], lm[15]);
+                        downThresh = 55; upThresh = 145;
+                    }
+
+                    // Draw simple skeleton joints
+                    ctx.fillStyle = '#38bdf8';
+                    [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach((idx) => {
+                        const pt = lm[idx];
+                        if (!pt) return;
+                        ctx.beginPath();
+                        ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 5, 0, 2 * Math.PI);
+                        ctx.fill();
+                    });
+
+                    document.getElementById('camAngle').textContent = Math.round(angle) + '°';
+                    if (angle < downThresh && camStage === 'up') {
+                        camStage = 'down';
+                        document.getElementById('camPhase').textContent = 'ВНИЗ';
+                    } else if (angle > upThresh && camStage === 'down') {
+                        camStage = 'up';
+                        camSessionReps += 1;
+                        document.getElementById('camReps').textContent = camSessionReps;
+                        document.getElementById('camPhase').textContent = 'ЗАСЧИТАНО!';
+                        if (camMode === 'penalty') {
+                            addPenaltyReps(camExercise, 1);
+                        } else {
+                            addExerciseReps(camExercise, 1, true);
+                        }
+                    }
+                });
+            }
+
+            // ============================================================
+            // GLOBAL EVENT DELEGATION
+            // ============================================================
+            document.addEventListener('click', (e) => safeRun(() => {
+                const btn = e.target.closest('[data-action]');
+                if (!btn) return;
+                const action = btn.dataset.action;
+
+                switch (action) {
+                    case 'trigger-penalty-test':
+                        triggerPenalty();
+                        break;
+                    case 'emergency-unlock':
+                        state.penalty.active = false;
+                        if (plankInterval) { clearInterval(plankInterval); plankInterval = null; plankRunning = false; }
+                        addLog('Аварийная разблокировка Штрафной зоны.', 'text-amber-300');
+                        saveState();
+                        render();
+                        updateWindowTimer();
+                        showToast('Штрафная зона снята');
+                        break;
+                    case 'clear-penalty':
+                        if (!isPenaltyComplete()) return;
+                        state.penalty.active = false;
+                        if (plankInterval) { clearInterval(plankInterval); plankInterval = null; plankRunning = false; }
+                        addLog('Штрафной квест выполнен! Система разблокирована.', 'text-emerald-300 font-bold');
+                        grantXp(50);
+                        saveState();
+                        render();
+                        updateWindowTimer();
+                        showToast('Штраф снят! +50 XP');
+                        break;
+                    case 'pen-add':
+                        addPenaltyReps(btn.dataset.ex, Number(btn.dataset.amt) || 1);
+                        break;
+                    case 'plank-toggle':
+                        togglePlank();
+                        break;
+                    case 'plank-reset':
+                        if (plankInterval) { clearInterval(plankInterval); plankInterval = null; plankRunning = false; }
+                        state.penalty.plankRemaining = 120;
+                        saveState();
+                        render();
+                        break;
+                    case 'gps-toggle':
+                        if (state.penalty.active) return;
+                        toggleGps();
+                        break;
+                    case 'run-add':
+                        if (state.penalty.active) return;
+                        {
+                            const amt = Number(btn.dataset.amt) || 0;
+                            state.runKm = Math.min(50, state.runKm + amt);
+                            grantStatXp('end', amt * 12);
+                            grantStatXp('agi', amt * 8);
+                            grantXp(amt * 10);
+                            addLog('+' + amt + ' км бег/ходьба', 'text-sky-300');
+                            saveState();
+                            render();
+                        }
+                        break;
+                    case 'run-reset':
+                        if (state.penalty.active) return;
+                        state.runKm = 0;
+                        saveState();
+                        render();
+                        break;
+                    case 'set-session':
+                        if (state.penalty.active) return;
+                        if (SESSIONS.includes(btn.dataset.session)) {
+                            state.activeSession = btn.dataset.session;
+                            saveState();
+                            render();
+                        }
+                        break;
+                    case 'ex-add':
+                        if (state.penalty.active) return;
+                        addExerciseReps(btn.dataset.ex, Number(btn.dataset.amt) || 1, false);
+                        break;
+                    case 'ex-reset':
+                        if (state.penalty.active) return;
+                        state.sessions[state.activeSession][btn.dataset.ex] = 0;
+                        saveState();
+                        render();
+                        break;
+                    case 'complete-day':
+                        if (state.penalty.active || state.dayCompleted) return;
+                        state.dayCompleted = true;
+                        state.streak += 1;
+                        grantXp(150);
+                        addLog('День завершён! Серия: ' + state.streak + ' дн., +150 XP.', 'text-emerald-300 font-bold');
+                        showToast('Награда получена! +150 XP');
+                        saveState();
+                        render();
+                        break;
+                    case 'prayer-toggle':
+                        if (state.penalty.active) return;
+                        {
+                            const pKey = btn.dataset.prayer;
+                            if (!PRAYERS.includes(pKey)) return;
+                            const nextVal = !state.prayers[pKey];
+                            state.prayers[pKey] = nextVal;
+                            if (nextVal) {
+                                grantXp(10);
+                                grantStatXp('int', 5);
+                                addLog('Намаз отмечен (+10 XP, +5 INT)', 'text-emerald-300');
+                            }
+                            saveState();
+                            render();
+                        }
+                        break;
+                    case 'int-toggle':
+                        if (state.penalty.active) return;
+                        {
+                            const tKey = btn.dataset.task;
+                            if (!(tKey in INT_TASKS)) return;
+                            const nextVal = !state.intTasks[tKey];
+                            state.intTasks[tKey] = nextVal;
+                            if (nextVal) {
+                                grantStatXp('int', INT_TASKS[tKey]);
+                                grantXp(15);
+                                addLog('Квест интеллекта выполнен (+' + INT_TASKS[tKey] + ' INT)', 'text-purple-300');
+                            }
+                            saveState();
+                            render();
+                        }
+                        break;
+                    case 'start-quiz':
+                        if (state.penalty.active) return;
+                        openQuiz();
+                        break;
+                    case 'close-quiz':
+                        closeQuiz();
+                        break;
+                    case 'quiz-answer':
+                        if (!currentQuiz) return;
+                        {
+                            const idx = Number(btn.dataset.idx);
+                            const fb = document.getElementById('quizFeedback');
+                            fb.classList.remove('hidden');
+                            if (idx === currentQuiz.correct) {
+                                fb.className = 'text-xs p-2.5 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+                                fb.textContent = 'Верно! +20 INT XP и +15 XP.';
+                                grantStatXp('int', 20);
+                                grantXp(15);
+                                addLog('Мини-тест пройден верно (+20 INT)', 'text-purple-300');
+                                saveState();
+                                render();
+                                setTimeout(closeQuiz, 1200);
+                            } else {
+                                fb.className = 'text-xs p-2.5 rounded-lg bg-rose-500/20 text-rose-200 border border-rose-400/40';
+                                fb.textContent = 'Неверно. Попробуй другой вопрос позже.';
+                            }
+                        }
+                        break;
+                    case 'open-camera':
+                        startCamera(btn.dataset.ex, btn.dataset.mode || 'daily');
+                        break;
+                    case 'close-camera':
+                        stopCamera();
+                        break;
+                    case 'cam-switch':
+                        camFacing = camFacing === 'user' ? 'environment' : 'user';
+                        startCamera(camExercise, camMode);
+                        break;
+                    case 'export-json':
+                        exportJson();
+                        break;
+                    case 'import-json-trigger':
+                        document.getElementById('importJsonInput').click();
+                        break;
+                    case 'clear-log':
+                        state.log = [{ time: nowTimeStr(), text: 'Журнал очищен.', color: 'text-slate-400' }];
+                        saveState();
+                        render();
+                        break;
+                }
+            }));
+
+            document.getElementById('playerNameInput').addEventListener('change', (e) => safeRun(() => {
+                state.name = e.target.value.trim() || 'Охотник';
+                saveState();
+                showToast('Имя изменено: ' + state.name);
+            }));
+
+            document.getElementById('importJsonInput').addEventListener('change', (e) => safeRun(() => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => safeRun(() => {
+                    try {
+                        const parsed = JSON.parse(String(reader.result));
+                        state = normalizeState(parsed);
+                        addLog('Импортирован бэкап JSON.', 'text-purple-300');
+                        saveState();
+                        render();
+                        updateWindowTimer();
+                        showToast('Прогресс восстановлен из JSON!');
+                    } catch (_err) {
+                        showToast('Ошибка: повреждённый JSON-файл');
+                    }
+                });
+                reader.readAsText(file);
+                e.target.value = '';
+            }));
+
+            document.getElementById('chatForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                safeRun(() => {
+                    const inp = document.getElementById('chatInput');
+                    const val = inp.value;
+                    inp.value = '';
+                    sendChatMessage(val);
+                });
+            });
+
+            // Start loops
+            setInterval(updateWindowTimer, 1000);
+            updateWindowTimer();
+            render();
+        })();
+    </script>
+</body>
+</html>
+```
